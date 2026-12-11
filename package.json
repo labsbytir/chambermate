@@ -1,0 +1,36 @@
+{
+  "name": "chambermate",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Chamber Mate: a friendly human guide extension for OpenChamber",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/labsbytir/chambermate.git"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test tests/*.test.ts",
+    "check": "pnpm run typecheck && pnpm run build && pnpm test",
+    "jokes": "node scripts/fetch-jokes.mjs"
+  },
+  "dependencies": {
+    "@openchamber/sdk": "^2.8.3"
+  },
+  "devDependencies": {
+    "@types/node": "^24.3.1",
+    "esbuild": "^0.25.0",
+    "husky": "^9.1.7",
+    "lint-staged": "^16.1.2",
+    "prettier": "^3.6.2",
+    "typescript": "^5.7.0"
+  },
+  "lint-staged": {
+    "*": "prettier --ignore-unknown --write"
+  }
+}
