@@ -145,8 +145,12 @@ describe("defaultsFromAnswers", () => {
 
 describe("snooze parsing", () => {
   test("durations and indefinite", () => {
-    assert.deepEqual(parseSnoozeOption("3h", NOW), { until: NOW + 3 * 3600_000 });
-    assert.deepEqual(parseSnoozeOption("indefinite", NOW), { until: "indefinite" });
+    assert.deepEqual(parseSnoozeOption("3h", NOW), {
+      until: NOW + 3 * 3600_000,
+    });
+    assert.deepEqual(parseSnoozeOption("indefinite", NOW), {
+      until: "indefinite",
+    });
     assert.equal(parseSnoozeOption("foreverish", NOW), null);
   });
 });
@@ -174,7 +178,10 @@ describe("tick evaluation", () => {
     state.nextDue["rule:focus"] = NOW - 5000;
     const night = Date.parse("2026-12-11T23:30:00");
     const atNight = applyTick(state, settings(), night);
-    assert.equal(atNight.fired.filter((p) => p.refId === "rule:focus").length, 0);
+    assert.equal(
+      atNight.fired.filter((p) => p.refId === "rule:focus").length,
+      0
+    );
     const morning = Date.parse("2026-12-12T09:00:00");
     const resumed = applyTick(atNight.state, settings(), morning);
     assert.ok(resumed.fired.some((p) => p.refId === "rule:focus"));
@@ -236,7 +243,9 @@ describe("tick evaluation", () => {
     });
     const { state: next, fired } = applyTick(state, settings(), NOW);
     assert.equal(fired[0]!.kind, "timer");
-    assert.ok(next.timers.some((t) => t.kind === "followup" && t.status === "active"));
+    assert.ok(
+      next.timers.some((t) => t.kind === "followup" && t.status === "active")
+    );
     assert.equal(applyTick(next, settings(), NOW).fired.length, 0);
   });
 
@@ -257,7 +266,11 @@ describe("tick evaluation", () => {
     assert.ok(first.fired.some((p) => p.text.includes("15 minutes")));
     const again = applyTick(first.state, settings(), NOW + 2000);
     assert.ok(!again.fired.some((p) => p.text.includes("15 minutes")));
-    const five = applyTick(first.state, settings(), eventAt - 5 * 60_000 + 1000);
+    const five = applyTick(
+      first.state,
+      settings(),
+      eventAt - 5 * 60_000 + 1000
+    );
     assert.ok(five.fired.some((p) => p.text.includes("5 minutes")));
   });
 
@@ -310,13 +323,25 @@ describe("pending actions", () => {
   });
 
   test("snooze 3h sets snoozedUntil and clears pending", () => {
-    const next = actOnPending(stateWithItemPending(), "p1", "snooze", NOW, 3 * 3600_000);
+    const next = actOnPending(
+      stateWithItemPending(),
+      "p1",
+      "snooze",
+      NOW,
+      3 * 3600_000
+    );
     assert.equal(next.pending.length, 0);
     assert.equal(next.items[0]!.snoozedUntil, NOW + 3 * 3600_000);
   });
 
   test("dismiss clears pending only, item stays pending", () => {
-    const next = actOnPending(stateWithItemPending(), "p1", "dismiss", NOW, null);
+    const next = actOnPending(
+      stateWithItemPending(),
+      "p1",
+      "dismiss",
+      NOW,
+      null
+    );
     assert.equal(next.pending.length, 0);
     assert.equal(next.items[0]!.status, "pending");
     assert.equal(next.items[0]!.snoozedUntil, null);
@@ -450,8 +475,14 @@ describe("capability expansions", () => {
 
 describe("jokes and intents", () => {
   const jokes = [
-    { setup: "Why did the scarecrow win an award?", punchline: "Outstanding in his field." },
-    { setup: "What do you call a fish wearing a bow tie?", punchline: "Sofishticated." },
+    {
+      setup: "Why did the scarecrow win an award?",
+      punchline: "Outstanding in his field.",
+    },
+    {
+      setup: "What do you call a fish wearing a bow tie?",
+      punchline: "Sofishticated.",
+    },
   ];
 
   test("no repeat until pool exhausted, then resets", () => {
@@ -466,18 +497,239 @@ describe("jokes and intents", () => {
   });
 
   test("remember intent parses and rejects ordinary chat", () => {
-    assert.equal(parseRememberIntent("remember to reply to Sam"), "reply to Sam");
-    assert.equal(parseRememberIntent("please remember Sam owns the car"), "Sam owns the car");
+    assert.equal(
+      parseRememberIntent("remember to reply to Sam"),
+      "reply to Sam"
+    );
+    assert.equal(
+      parseRememberIntent("please remember Sam owns the car"),
+      "Sam owns the car"
+    );
     assert.equal(parseRememberIntent("tell me a joke"), null);
   });
 
   test("coin flip respects injected random", () => {
-    assert.equal(coinFlip("A", "B", () => 0.1), "A");
-    assert.equal(coinFlip("A", "B", () => 0.9), "B");
+    assert.equal(
+      coinFlip("A", "B", () => 0.1),
+      "A"
+    );
+    assert.equal(
+      coinFlip("A", "B", () => 0.9),
+      "B"
+    );
   });
 
   test("hashSeed is stable", () => {
     assert.equal(hashSeed("rowan-guide"), hashSeed("rowan-guide"));
     assert.notEqual(hashSeed("a"), hashSeed("b"));
+  });
+
+  test("joke reset does not repeat the last punchline", () => {
+    const last = jokes[1]!.punchline;
+    for (let i = 0; i < 20; i++) {
+      const picked = nextJoke(jokes, usedAll(), Math.random);
+      assert.notEqual(picked!.joke.punchline, last);
+    }
+    function usedAll() {
+      return jokes.map((j) => j.punchline);
+    }
+  });
+});
+
+describe("recap dismiss and snooze", () => {
+  const evening = Date.parse("2026-12-11T21:45:00");
+
+  test("dismissed recap does not refire same day", () => {
+    const first = applyTick(emptyState(), settings(), evening);
+    const recap = first.fired.find((p) => p.kind === "recap")!;
+    const dismissed = actOnPending(
+      first.state,
+      recap.id,
+      "dismiss",
+      evening,
+      null
+    );
+    const later = applyTick(dismissed, settings(), evening + 5 * 60_000);
+    assert.equal(later.fired.filter((p) => p.kind === "recap").length, 0);
+  });
+
+  test("snoozed recap refires only after snooze passes", () => {
+    const first = applyTick(emptyState(), settings(), evening);
+    const recap = first.fired.find((p) => p.kind === "recap")!;
+    const snoozed = actOnPending(
+      first.state,
+      recap.id,
+      "snooze",
+      evening,
+      3 * 3600_000
+    );
+    const soon = applyTick(snoozed, settings(), evening + 30 * 60_000);
+    assert.equal(soon.fired.filter((p) => p.kind === "recap").length, 0);
+    const later = applyTick(
+      snoozed,
+      settings(),
+      evening + 3 * 3600_000 + 60_000
+    );
+    assert.ok(later.fired.some((p) => p.kind === "recap"));
+  });
+});
+
+describe("timer and event snooze semantics", () => {
+  test("snoozing a plain timer reschedules endsAt", () => {
+    const state = emptyState();
+    state.timers.push({
+      id: "t1",
+      label: "Laundry",
+      kind: "timer",
+      createdAt: NOW - 3600_000,
+      endsAt: NOW - 1000,
+      status: "active",
+    });
+    const fired = applyTick(state, settings(), NOW);
+    const entry = fired.fired.find((p) => p.kind === "timer")!;
+    const snoozed = actOnPending(
+      fired.state,
+      entry.id,
+      "snooze",
+      NOW,
+      3600_000
+    );
+    const timer = snoozed.timers.find((t) => t.id === "t1")!;
+    assert.equal(timer.endsAt, NOW + 3600_000);
+    assert.equal(
+      snoozed.pending.filter((p) => p.refId === "timer:t1").length,
+      0
+    );
+  });
+
+  test("Done on T-15 event warning does not kill T-5", () => {
+    const state = emptyState();
+    const eventAt = NOW + 15 * 60_000;
+    state.timers.push({
+      id: "e1",
+      label: "Dentist",
+      kind: "event",
+      createdAt: NOW - 3600_000,
+      endsAt: eventAt,
+      status: "active",
+      fired15: false,
+      fired5: false,
+    });
+    const first = applyTick(state, settings(), NOW + 1000);
+    const warn = first.fired.find((p) => p.refId === "timer:e1:15")!;
+    const done = actOnPending(first.state, warn.id, "done", NOW + 2000, null);
+    assert.equal(done.timers.find((t) => t.id === "e1")!.status, "active");
+    const five = applyTick(done, settings(), eventAt - 5 * 60_000 + 1000);
+    assert.ok(five.fired.some((p) => p.refId === "timer:e1:5"));
+  });
+
+  test("snoozing an anchor delays it past the snooze", () => {
+    const lunch = Date.parse("2026-12-11T12:35:00");
+    const first = applyTick(emptyState(), settings(), lunch);
+    const anchor = first.fired.find((p) => p.kind === "anchor")!;
+    const snoozed = actOnPending(
+      first.state,
+      anchor.id,
+      "snooze",
+      lunch,
+      3600_000
+    );
+    const soon = applyTick(snoozed, settings(), lunch + 30 * 60_000);
+    assert.equal(soon.fired.filter((p) => p.kind === "anchor").length, 0);
+    const later = applyTick(snoozed, settings(), lunch + 3600_000 + 60_000);
+    assert.ok(later.fired.some((p) => p.kind === "anchor"));
+  });
+
+  test("stale morning anchors do not pop in the evening", () => {
+    const evening = Date.parse("2026-12-11T21:45:00");
+    const { fired } = applyTick(emptyState(), settings(), evening);
+    assert.ok(!fired.some((p) => p.text.includes("Meal check")));
+  });
+});
+
+describe("expansion execution in tick", () => {
+  const expansion = {
+    id: "stretch",
+    name: "Stretch prompt",
+    trigger: { type: "interval", minutes: 60 } as const,
+    cue: "stretch" as const,
+    message: "Roll your shoulders once.",
+    actions: ["show-pop", "set-cue"],
+    enabled: true,
+  };
+
+  test("interval expansion initializes then fires with actions", () => {
+    const state = emptyState();
+    state.expansions.push(structuredClone(expansion) as typeof expansion);
+    // initialize on first tick (no fire), fire 61 minutes later
+    const init = applyTick(state, settings(), NOW);
+    assert.equal(init.fired.filter((p) => p.kind === "expansion").length, 0);
+    const later = applyTick(init.state, settings(), NOW + 61 * 60_000);
+    const fired = later.fired.find((p) => p.kind === "expansion");
+    assert.ok(fired);
+    assert.deepEqual(fired!.actions, ["show-pop", "set-cue"]);
+  });
+
+  test("manual expansion never fires from tick", () => {
+    const state = emptyState();
+    state.expansions.push({
+      ...structuredClone(expansion),
+      id: "manual1",
+      trigger: { type: "manual" },
+    });
+    const { fired } = applyTick(state, settings(), NOW + 24 * 3600_000);
+    assert.equal(fired.filter((p) => p.kind === "expansion").length, 0);
+  });
+
+  test("expansion validation rejects newlines, backticks, non-boolean enabled", () => {
+    const base = structuredClone(expansion);
+    assert.equal(validateExpansion({ ...base, name: "Bad\nName" }).ok, false);
+    assert.equal(
+      validateExpansion({ ...base, message: "Has ```fence" }).ok,
+      false
+    );
+    assert.equal(validateExpansion({ ...base, enabled: "false" }).ok, false);
+  });
+});
+
+describe("settings and state normalization", () => {
+  test("validateSettings fills defaults for partial objects", async () => {
+    const { validateSettings } = await import("../src/core/engine.ts");
+    const result = validateSettings({
+      categories: { water: true },
+      intervals: {},
+    });
+    assert.equal(result.ok, true);
+    if (result.ok) {
+      assert.deepEqual(result.settings.mealTimesMin, []);
+      assert.equal(result.settings.categories.water, true);
+      assert.equal(result.settings.categories.food, false);
+      assert.equal(result.settings.sensory.animation, "gentle");
+    }
+    assert.equal(validateSettings("nope").ok, false);
+    assert.equal(validateSettings(null).ok, false);
+  });
+
+  test("normalizeState survives garbage shapes without throwing", async () => {
+    const { normalizeState } = await import("../src/core/engine.ts");
+    const state = normalizeState({
+      version: 1,
+      items: null,
+      pending: "junk",
+      timers: [{ id: "t1" }, { noId: true }],
+      dayLog: [],
+      nextDue: { "rule:water": "soon" },
+      anchorFired: null,
+    });
+    assert.deepEqual(state.items, []);
+    assert.equal(state.timers.length, 1);
+    assert.deepEqual(state.nextDue, {});
+    const ticked = applyTick(state, settings(), NOW);
+    assert.ok(ticked.state);
+  });
+
+  test("breaks answer tunes focus interval default", () => {
+    const s = defaultsFromAnswers({ breaks: "few" });
+    assert.equal(s.intervals.focus, 90);
   });
 });

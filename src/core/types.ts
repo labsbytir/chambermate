@@ -22,7 +22,12 @@ export interface MateSettings {
   activeEndMin: number;
   recapTimeMin: number;
   categories: Record<CategoryId, boolean>;
-  intervals: { focus: number; posture: number; water: number; biobreak: number };
+  intervals: {
+    focus: number;
+    posture: number;
+    water: number;
+    biobreak: number;
+  };
   mealTimesMin: number[];
   medicationTimesMin: number[];
   sensory: { animation: AnimationLevel; popupIntensity: PopupIntensity };
@@ -68,11 +73,12 @@ export interface RememberedItem {
 
 export interface PendingEntry {
   id: string;
-  kind: "rule" | "item" | "timer" | "event" | "anchor" | "recap";
+  kind: "rule" | "item" | "timer" | "event" | "anchor" | "recap" | "expansion";
   refId: string;
   text: string;
   cue: CueName;
   firedAt: number;
+  actions?: string[];
 }
 
 export interface TimerEntry {
@@ -85,6 +91,8 @@ export interface TimerEntry {
   followUpMinutes?: number | null;
   fired15?: boolean;
   fired5?: boolean;
+  snoozed15Until?: number | "indefinite" | null;
+  snoozed5Until?: number | "indefinite" | null;
 }
 
 export type ExpansionTrigger =
@@ -120,6 +128,8 @@ export interface MateState {
   lastRecapDate: string | null;
   anchorFired: Record<string, boolean>;
   pinnedGoal: string | null;
+  recapSnoozedUntil?: number | "indefinite" | null;
+  anchorSnoozedUntil?: Record<string, number | "indefinite">;
 }
 
 export type QuizAnswers = Record<string, string | string[] | undefined>;

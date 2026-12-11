@@ -35,10 +35,12 @@ import type {
 import { cueSvg, sanitizeSvg } from "./cues.ts";
 import jokesData from "./jokes.json" with { type: "json" };
 
-const JOKES = (jokesData as { jokes: { setup: string; punchline: string }[] }).jokes;
+const JOKES = (jokesData as { jokes: { setup: string; punchline: string }[] })
+  .jokes;
 const PLAZA_MP3 = "https://radio.plaza.one/mp3";
 const PLAZA_HOME = "https://plaza.one";
-const UPSTREAM_OVERLAY_URL = "https://github.com/labsbytir/chambermate/issues/1";
+const UPSTREAM_OVERLAY_URL =
+  "https://github.com/labsbytir/chambermate/issues/1";
 const UPSTREAM_VOICE_URL = "https://github.com/labsbytir/chambermate/issues/2";
 
 const KEYS = {
@@ -106,16 +108,23 @@ function h(
 function button(
   label: string,
   onClick: () => void,
-  className = "cm-btn",
+  className = "cm-btn"
 ): HTMLButtonElement {
-  const btn = h("button", { class: className, type: "button" }, label) as HTMLButtonElement;
+  const btn = h(
+    "button",
+    { class: className, type: "button" },
+    label
+  ) as HTMLButtonElement;
   btn.addEventListener("click", () => {
     void onClick();
   });
   return btn;
 }
 
-async function toast(kind: "info" | "success" | "error", message: string): Promise<void> {
+async function toast(
+  kind: "info" | "success" | "error",
+  message: string
+): Promise<void> {
   try {
     await host.toast({ kind, message });
   } catch {
@@ -132,22 +141,35 @@ async function loadJson<T>(key: string): Promise<T | undefined> {
 }
 
 async function saveJson(key: string, value: unknown): Promise<void> {
-  await host.storage.set(key, value as JsonValue);
+  try {
+    await host.storage.set(key, value as JsonValue);
+  } catch {
+    // In-memory state already holds the value; a hostless frame or a
+    // quota rejection must not stall the flow that triggered the save.
+  }
 }
 
-async function svc<T = unknown>(method: "GET" | "POST", path: string, body?: unknown): Promise<T> {
+async function svc<T = unknown>(
+  method: "GET" | "POST",
+  path: string,
+  body?: unknown
+): Promise<T> {
   const result = await host.serviceRequest({
     method,
     path,
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (result.status >= 400) {
-    throw new Error(`service ${method} ${path} answered ${result.status}: ${result.body}`);
+    throw new Error(
+      `service ${method} ${path} answered ${result.status}: ${result.body}`
+    );
   }
   return (result.body ? JSON.parse(result.body) : undefined) as T;
 }
 
-async function logEvents(events: { type: string; text: string }[]): Promise<void> {
+async function logEvents(
+  events: { type: string; text: string }[]
+): Promise<void> {
   if (!serviceOk || events.length === 0) return;
   try {
     await svc("POST", "/log", { events });
@@ -158,7 +180,10 @@ async function logEvents(events: { type: string; text: string }[]): Promise<void
 
 async function refreshServiceState(): Promise<void> {
   try {
-    const loaded = await svc<{ state: MateState; settings: MateSettings | null }>("GET", "/state");
+    const loaded = await svc<{
+      state: MateState;
+      settings: MateSettings | null;
+    }>("GET", "/state");
     svcState = loaded.state;
     serviceOk = true;
     if (!loaded.settings && settings) {
@@ -186,7 +211,9 @@ async function saveSettings(next: MateSettings): Promise<void> {
   await saveJson(KEYS.settings, next);
   if (serviceOk) {
     try {
-      const state = await svc<MateState>("POST", "/settings", { settings: next });
+      const state = await svc<MateState>("POST", "/settings", {
+        settings: next,
+      });
       svcState = state;
     } catch {
       serviceOk = false;
@@ -251,10 +278,17 @@ function avatarWrap(small = false): HTMLElement {
     circle.innerHTML = sanitizeSvg(avatar.svg);
   } else {
     circle.append(
-      h("span", { class: "cm-avatar-initial" }, persona?.name?.slice(0, 1) ?? "M"),
+      h(
+        "span",
+        { class: "cm-avatar-initial" },
+        persona?.name?.slice(0, 1) ?? "M"
+      )
     );
   }
-  const layer = h("div", { class: "cm-cue-layer cm-anim", "data-cue": currentCue });
+  const layer = h("div", {
+    class: "cm-cue-layer cm-anim",
+    "data-cue": currentCue,
+  });
   layer.innerHTML = cueSvg(currentCue);
   wrap.append(circle, layer);
   return wrap;
@@ -263,10 +297,13 @@ function avatarWrap(small = false): HTMLElement {
 async function actPending(
   entry: PendingEntry,
   action: "done" | "dismiss" | "snooze",
-  snoozeOption?: string,
+  snoozeOption?: string
 ): Promise<void> {
   if (!serviceOk) {
-    await toast("error", "Local helper unavailable — approve Chamber Mate service in Settings → Extensions.");
+    await toast(
+      "error",
+      "Local helper unavailable — approve Chamber Mate service in Settings → Extensions."
+    );
     return;
   }
   try {
@@ -276,7 +313,10 @@ async function actPending(
       snoozeOption,
     });
   } catch (error) {
-    await toast("error", `Could not update reminder: ${error instanceof Error ? error.message : String(error)}`);
+    await toast(
+      "error",
+      `Could not update reminder: ${error instanceof Error ? error.message : String(error)}`
+    );
     return;
   }
   await syncBadge();
@@ -290,15 +330,22 @@ function pendingCard(entry: PendingEntry): HTMLElement {
   card.append(h("div", {}, entry.text));
   const actions = h("div", { class: "cm-snooze-row" });
   actions.append(
-    button("Done", () => actPending(entry, "done"), "cm-btn cm-btn-primary cm-btn-small"),
-    button("Dismiss", () => actPending(entry, "dismiss"), "cm-btn cm-btn-small"),
+    button(
+      "Done",
+      () => actPending(entry, "done"),
+      "cm-btn cm-btn-primary cm-btn-small"
+    ),
+    button("Dismiss", () => actPending(entry, "dismiss"), "cm-btn cm-btn-small")
   );
   if (entry.kind === "recap") {
     actions.append(
-      button("Write my Recap", () => writeRecap(entry), "cm-btn cm-btn-small"),
+      button("Write my Recap", () => writeRecap(entry), "cm-btn cm-btn-small")
     );
   }
-  const select = h("select", { class: "cm-select", "aria-label": "Snooze duration" }) as HTMLSelectElement;
+  const select = h("select", {
+    class: "cm-select",
+    "aria-label": "Snooze duration",
+  }) as HTMLSelectElement;
   for (const opt of SNOOZE_OPTIONS) {
     const o = h("option", { value: opt.id }, opt.label) as HTMLOptionElement;
     select.append(o);
@@ -306,7 +353,11 @@ function pendingCard(entry: PendingEntry): HTMLElement {
   select.value = "10m";
   actions.append(
     select,
-    button("Snooze", () => actPending(entry, "snooze", select.value), "cm-btn cm-btn-small"),
+    button(
+      "Snooze",
+      () => actPending(entry, "snooze", select.value),
+      "cm-btn cm-btn-small"
+    )
   );
   card.append(actions);
   return card;
@@ -317,7 +368,13 @@ function renderPendingInto(container: HTMLElement): void {
   const pending = svcState?.pending ?? [];
   if (!settings) return;
   if (pending.length === 0) {
-    container.append(h("p", { class: "cm-muted" }, "Nothing waiting. Mate will pop up here when something is due."));
+    container.append(
+      h(
+        "p",
+        { class: "cm-muted" },
+        "Nothing waiting. Mate will pop up here when something is due."
+      )
+    );
     return;
   }
   if (!popExpanded && surface === "panel") {
@@ -329,15 +386,22 @@ function renderPendingInto(container: HTMLElement): void {
         schedulePopCollapse();
         renderPendingSlots();
       },
-      "cm-btn cm-btn-primary cm-btn-small",
+      "cm-btn cm-btn-primary cm-btn-small"
     );
-    summary.append(open, h("span", { class: "cm-badge" }, String(pending.length)));
+    summary.append(
+      open,
+      h("span", { class: "cm-badge" }, String(pending.length))
+    );
     container.append(summary);
     return;
   }
   const pop = h("div", { class: "cm-pop" });
   pop.append(
-    h("strong", {}, `${persona?.name ?? "Mate"} has ${pending.length} thing${pending.length === 1 ? "" : "s"} for you`),
+    h(
+      "strong",
+      {},
+      `${persona?.name ?? "Mate"} has ${pending.length} thing${pending.length === 1 ? "" : "s"} for you`
+    )
   );
   for (const entry of pending) {
     pop.append(pendingCard(entry));
@@ -354,9 +418,11 @@ function schedulePopCollapse(): void {
 }
 
 function renderPendingSlots(): void {
-  document.querySelectorAll<HTMLElement>("[data-pending-slot]").forEach((slot) => {
-    renderPendingInto(slot);
-  });
+  document
+    .querySelectorAll<HTMLElement>("[data-pending-slot]")
+    .forEach((slot) => {
+      renderPendingInto(slot);
+    });
 }
 
 function ensureAudio(): HTMLAudioElement {
@@ -384,14 +450,16 @@ async function toggleMusic(): Promise<void> {
     } catch (error) {
       await toast(
         "error",
-        `Plaza could not start here (${error instanceof Error ? error.message : String(error)}). Try again from the panel on desktop web.`,
+        `Plaza could not start here (${error instanceof Error ? error.message : String(error)}). Try again from the panel on desktop web.`
       );
       return;
     }
   }
-  document.querySelectorAll<HTMLElement>("[data-music-toggle]").forEach((el) => {
-    el.textContent = musicPlaying ? "Stop Plaza" : "Play Plaza lofi";
-  });
+  document
+    .querySelectorAll<HTMLElement>("[data-music-toggle]")
+    .forEach((el) => {
+      el.textContent = musicPlaying ? "Stop Plaza" : "Play Plaza lofi";
+    });
 }
 
 async function tellJoke(target?: HTMLElement): Promise<void> {
@@ -416,14 +484,17 @@ async function tellJoke(target?: HTMLElement): Promise<void> {
 
 async function writeRecap(entry?: PendingEntry): Promise<void> {
   if (!serviceOk) {
-    await toast("error", "Local helper unavailable — the Recap needs the Day Log from the Chamber Mate service.");
+    await toast(
+      "error",
+      "Local helper unavailable — the Recap needs the Day Log from the Chamber Mate service."
+    );
     return;
   }
   setCue("thinking", 120_000);
   try {
     const today = dayKey(Date.now());
     const events = (svcState?.dayLog ?? []).filter(
-      (e) => dayKey(e.ts) === today && e.type !== "recap",
+      (e) => dayKey(e.ts) === today && e.type !== "recap"
     );
     const lines = events
       .slice(-200)
@@ -451,23 +522,78 @@ async function writeRecap(entry?: PendingEntry): Promise<void> {
     setCue("celebrate", 6000);
   } catch (error) {
     setCue(idleCue(), 0);
-    await toast("error", `Recap failed: ${error instanceof Error ? error.message : String(error)}`);
+    await toast(
+      "error",
+      `Recap failed: ${error instanceof Error ? error.message : String(error)}`
+    );
   }
 }
 
-const CATEGORY_DEFS: { id: keyof MateSettings["categories"]; label: string; help: string }[] = [
-  { id: "water", label: "Water check-ins", help: "Every 1–3 hours inside active hours." },
-  { id: "food", label: "Meal check-ins", help: "At your meal windows from the quiz." },
-  { id: "hygiene", label: "Hygiene anchors", help: "Morning and evening gentle anchors." },
-  { id: "biobreak", label: "Bathroom breaks", help: "Before the urge gets urgent." },
-  { id: "posture", label: "Posture and eyes", help: "Shoulder drops and far-away looks." },
-  { id: "transitions", label: "Focus check-ins", help: "Every 25/50/90 minutes, your pick." },
-  { id: "timers", label: "Chore timers", help: "Laundry, microwave, hot drinks." },
-  { id: "messages", label: "Unanswered messages", help: "Gentle end-of-day prompt in the Recap." },
-  { id: "medication", label: "Medication cues", help: "Only times you set. Never dose tracking." },
-  { id: "stuckTools", label: "Unstuck tools", help: "Stuck button, coin flip, body doubling." },
-  { id: "capture", label: "Brain Dump and Pinned Goal", help: "Park thoughts without derailing." },
-  { id: "dayend", label: "End-of-day bundle", help: "Desk sweep inside the Recap pop." },
+const CATEGORY_DEFS: {
+  id: keyof MateSettings["categories"];
+  label: string;
+  help: string;
+}[] = [
+  {
+    id: "water",
+    label: "Water check-ins",
+    help: "Every 1–3 hours inside active hours.",
+  },
+  {
+    id: "food",
+    label: "Meal check-ins",
+    help: "At your meal windows from the quiz.",
+  },
+  {
+    id: "hygiene",
+    label: "Hygiene anchors",
+    help: "Morning and evening gentle anchors.",
+  },
+  {
+    id: "biobreak",
+    label: "Bathroom breaks",
+    help: "Before the urge gets urgent.",
+  },
+  {
+    id: "posture",
+    label: "Posture and eyes",
+    help: "Shoulder drops and far-away looks.",
+  },
+  {
+    id: "transitions",
+    label: "Focus check-ins",
+    help: "Every 25/50/90 minutes, your pick.",
+  },
+  {
+    id: "timers",
+    label: "Chore timers",
+    help: "Laundry, microwave, hot drinks.",
+  },
+  {
+    id: "messages",
+    label: "Unanswered messages",
+    help: "Gentle end-of-day prompt in the Recap.",
+  },
+  {
+    id: "medication",
+    label: "Medication cues",
+    help: "Only times you set. Never dose tracking.",
+  },
+  {
+    id: "stuckTools",
+    label: "Unstuck tools",
+    help: "Stuck button, coin flip, body doubling.",
+  },
+  {
+    id: "capture",
+    label: "Brain Dump and Pinned Goal",
+    help: "Park thoughts without derailing.",
+  },
+  {
+    id: "dayend",
+    label: "End-of-day bundle",
+    help: "Desk sweep inside the Recap pop.",
+  },
 ];
 
 function homeSection(): HTMLElement {
@@ -478,14 +604,18 @@ function homeSection(): HTMLElement {
   textCol.append(
     h("h2", {}, persona.name),
     h("p", { class: "cm-muted" }, persona.narrative),
-    h("p", { id: "cm-cue-status" }, cueStatusText(currentCue)),
+    h("p", { id: "cm-cue-status" }, cueStatusText(currentCue))
   );
   head.append(avatarWrap(), textCol);
   section.append(head);
 
   if (svcState?.pinnedGoal) {
     section.append(
-      h("div", { class: "cm-bubble", style: "margin-top:10px" }, `Now: ${svcState.pinnedGoal}`),
+      h(
+        "div",
+        { class: "cm-bubble", style: "margin-top:10px" },
+        `Now: ${svcState.pinnedGoal}`
+      )
     );
   }
 
@@ -504,14 +634,21 @@ function homeSection(): HTMLElement {
     }) as HTMLInputElement;
     dumpRow.append(
       dumpInput,
-      button("Park it", async () => {
-        const text = dumpInput.value.trim();
-        if (!text || !serviceOk) return;
-        await svc("POST", "/items", { text, quick: true });
-        await refreshServiceState();
-        renderPanel();
-        await toast("success", "Parked. Mate will resurface it every 30 minutes until Done or Snoozed.");
-      }, "cm-btn cm-btn-primary"),
+      button(
+        "Park it",
+        async () => {
+          const text = dumpInput.value.trim();
+          if (!text || !serviceOk) return;
+          await svc("POST", "/items", { text, quick: true });
+          await refreshServiceState();
+          renderPanel();
+          await toast(
+            "success",
+            "Parked. Mate will resurface it every 30 minutes until Done or Snoozed."
+          );
+        },
+        "cm-btn cm-btn-primary"
+      )
     );
     const goalRow = h("div", { class: "cm-row" });
     const goalInput = h("input", {
@@ -523,14 +660,16 @@ function homeSection(): HTMLElement {
       goalInput,
       button("Pin goal", async () => {
         if (!serviceOk) return;
-        svcState = await svc<MateState>("POST", "/pinned", { goal: goalInput.value });
+        svcState = await svc<MateState>("POST", "/pinned", {
+          goal: goalInput.value,
+        });
         renderPanel();
       }),
       button("Clear", async () => {
         if (!serviceOk) return;
         svcState = await svc<MateState>("POST", "/pinned", { goal: null });
         renderPanel();
-      }),
+      })
     );
     tools.append(dumpRow, h("div", { style: "height:8px" }), goalRow);
   }
@@ -548,16 +687,30 @@ function homeSection(): HTMLElement {
       row.append(
         h("span", {}, "What is the tiniest 2-minute step we can do right now?"),
         stepInput,
-        button("Start it", async () => {
-          const step = stepInput.value.trim();
-          if (!step || !serviceOk) return;
-          await svc("POST", "/timers", { label: `2-minute step: ${step}`, kind: "timer", minutes: 2 });
-          svcState = await svc<MateState>("POST", "/pinned", { goal: step });
-          await logEvents([{ type: "stuck-step", text: step }]);
-          setCue("breathing", 8000);
-          stuckSlot.replaceChildren(h("p", {}, `Started: ${step}. Two minutes, then Mate checks back.`));
-          renderPanelDynamicKeep(stuckSlot);
-        }, "cm-btn cm-btn-primary"),
+        button(
+          "Start it",
+          async () => {
+            const step = stepInput.value.trim();
+            if (!step || !serviceOk) return;
+            await svc("POST", "/timers", {
+              label: `2-minute step: ${step}`,
+              kind: "timer",
+              minutes: 2,
+            });
+            svcState = await svc<MateState>("POST", "/pinned", { goal: step });
+            await logEvents([{ type: "stuck-step", text: step }]);
+            setCue("breathing", 8000);
+            stuckSlot.replaceChildren(
+              h(
+                "p",
+                {},
+                `Started: ${step}. Two minutes, then Mate checks back.`
+              )
+            );
+            renderPanelDynamicKeep(stuckSlot);
+          },
+          "cm-btn cm-btn-primary"
+        )
       );
       stuckSlot.append(row);
       stepInput.focus();
@@ -565,8 +718,16 @@ function homeSection(): HTMLElement {
     tools.append(h("div", { style: "height:8px" }), stuckBtn, stuckSlot);
 
     const coinRow = h("div", { class: "cm-row" });
-    const coinA = h("input", { class: "cm-input", placeholder: "Option A", maxlength: "60" }) as HTMLInputElement;
-    const coinB = h("input", { class: "cm-input", placeholder: "Option B", maxlength: "60" }) as HTMLInputElement;
+    const coinA = h("input", {
+      class: "cm-input",
+      placeholder: "Option A",
+      maxlength: "60",
+    }) as HTMLInputElement;
+    const coinB = h("input", {
+      class: "cm-input",
+      placeholder: "Option B",
+      maxlength: "60",
+    }) as HTMLInputElement;
     const coinOut = h("span", { "aria-live": "polite" }, "");
     coinRow.append(
       coinA,
@@ -577,9 +738,11 @@ function homeSection(): HTMLElement {
         const winner = coinFlip(a, b);
         coinOut.textContent = `Mate picks: ${winner}`;
         setCue("celebrate", 3000);
-        await logEvents([{ type: "coin-flip", text: `${a} vs ${b} -> ${winner}` }]);
+        await logEvents([
+          { type: "coin-flip", text: `${a} vs ${b} -> ${winner}` },
+        ]);
       }),
-      coinOut,
+      coinOut
     );
     tools.append(h("div", { style: "height:8px" }), coinRow);
 
@@ -587,23 +750,35 @@ function homeSection(): HTMLElement {
     bodyRow.append(
       button("Body doubling · 25 min", async () => {
         if (!serviceOk) return;
-        await svc("POST", "/timers", { label: "Body doubling session", kind: "timer", minutes: 25 });
-        await logEvents([{ type: "body-doubling-started", text: "25 minutes" }]);
+        await svc("POST", "/timers", {
+          label: "Body doubling session",
+          kind: "timer",
+          minutes: 25,
+        });
+        await logEvents([
+          { type: "body-doubling-started", text: "25 minutes" },
+        ]);
         setCue("breathing", 8000);
-        await toast("success", "Body doubling started. Mate keeps quiet company for 25 minutes.");
+        await toast(
+          "success",
+          "Body doubling started. Mate keeps quiet company for 25 minutes."
+        );
         await refreshServiceState();
         renderPanel();
       }),
       button("Stop body doubling", async () => {
         if (!serviceOk) return;
         const active = (svcState?.timers ?? []).find(
-          (t) => t.status === "active" && t.label.startsWith("Body doubling"),
+          (t) => t.status === "active" && t.label.startsWith("Body doubling")
         );
         if (active) {
-          svcState = await svc<MateState>("POST", "/timers/action", { id: active.id, action: "cancel" });
+          svcState = await svc<MateState>("POST", "/timers/action", {
+            id: active.id,
+            action: "cancel",
+          });
           renderPanel();
         }
-      }),
+      })
     );
     tools.append(h("div", { style: "height:8px" }), bodyRow);
   }
@@ -613,11 +788,16 @@ function homeSection(): HTMLElement {
   mediaRow.append(
     button("Tell me a joke", () => tellJoke(jokeOut)),
     settings.musicEnabled
-      ? button(musicPlaying ? "Stop Plaza" : "Play Plaza lofi", () => toggleMusic(), "cm-btn")
-      : h("span", {}),
+      ? button(
+          musicPlaying ? "Stop Plaza" : "Play Plaza lofi",
+          () => toggleMusic(),
+          "cm-btn"
+        )
+      : h("span", {})
   );
   mediaRow.querySelectorAll("button").forEach((b) => {
-    if (b.textContent?.includes("Plaza")) b.setAttribute("data-music-toggle", "");
+    if (b.textContent?.includes("Plaza"))
+      b.setAttribute("data-music-toggle", "");
   });
   if (settings.musicEnabled) {
     const vol = h("input", {
@@ -634,21 +814,29 @@ function homeSection(): HTMLElement {
     });
     mediaRow.append(
       vol,
-      button("plaza.one ↗", () => host.openUrl(PLAZA_HOME), "cm-btn cm-btn-small"),
+      button(
+        "plaza.one ↗",
+        () => host.openUrl(PLAZA_HOME),
+        "cm-btn cm-btn-small"
+      )
     );
   }
   tools.append(h("div", { style: "height:8px" }), mediaRow, jokeOut);
 
   const footer = h("div", { class: "cm-row", style: "margin-top:10px" });
   footer.append(
-    button("Exit Mate", async () => {
-      if (!settings) return;
-      if (audioEl) audioEl.pause();
-      musicPlaying = false;
-      await saveSettings({ ...settings, exited: true });
-      await logEvents([{ type: "exited", text: "Mate exited by user" }]);
-      renderPanel();
-    }, "cm-btn cm-btn-small"),
+    button(
+      "Exit Mate",
+      async () => {
+        if (!settings) return;
+        if (audioEl) audioEl.pause();
+        musicPlaying = false;
+        await saveSettings({ ...settings, exited: true });
+        await logEvents([{ type: "exited", text: "Mate exited by user" }]);
+        renderPanel();
+      },
+      "cm-btn cm-btn-small"
+    )
   );
   section.append(tools, footer);
   return section;
@@ -664,14 +852,22 @@ function restingSection(): HTMLElement {
   const section = h("section", { class: "cm-card" });
   section.append(
     h("h2", {}, "Chamber Mate is resting"),
-    h("p", { class: "cm-muted" }, "No pops, music, or check-ins while exited. Your settings and Day Log are kept locally."),
-    button("Bring Mate back", async () => {
-      if (!settings) return;
-      await saveSettings({ ...settings, exited: false });
-      await logEvents([{ type: "returned", text: "Mate re-enabled" }]);
-      await refreshServiceState();
-      renderPanel();
-    }, "cm-btn cm-btn-primary"),
+    h(
+      "p",
+      { class: "cm-muted" },
+      "No pops, music, or check-ins while exited. Your settings and Day Log are kept locally."
+    ),
+    button(
+      "Bring Mate back",
+      async () => {
+        if (!settings) return;
+        await saveSettings({ ...settings, exited: false });
+        await logEvents([{ type: "returned", text: "Mate re-enabled" }]);
+        await refreshServiceState();
+        renderPanel();
+      },
+      "cm-btn cm-btn-primary"
+    )
   );
   return section;
 }
@@ -679,14 +875,19 @@ function restingSection(): HTMLElement {
 function timeListEditor(
   title: string,
   values: number[],
-  onChange: (next: number[]) => void,
+  onChange: (next: number[]) => void
 ): HTMLElement {
   const box = h("div", {});
   box.append(h("h3", {}, title));
-  if (values.length === 0) box.append(h("p", { class: "cm-muted" }, "None set."));
+  if (values.length === 0)
+    box.append(h("p", { class: "cm-muted" }, "None set."));
   values.forEach((min, idx) => {
     const row = h("div", { class: "cm-row" });
-    const input = h("input", { type: "time", class: "cm-input", value: minutesToTime(min) }) as HTMLInputElement;
+    const input = h("input", {
+      type: "time",
+      class: "cm-input",
+      value: minutesToTime(min),
+    }) as HTMLInputElement;
     input.addEventListener("change", () => {
       const parsed = parseTimeToMinutes(input.value);
       if (parsed === null) return;
@@ -696,12 +897,20 @@ function timeListEditor(
     });
     row.append(
       input,
-      button("Remove", () => onChange(values.filter((_, i) => i !== idx)), "cm-btn cm-btn-small"),
+      button(
+        "Remove",
+        () => onChange(values.filter((_, i) => i !== idx)),
+        "cm-btn cm-btn-small"
+      )
     );
     box.append(row);
   });
   box.append(
-    button("Add time", () => onChange([...values, 9 * 60].sort((a, b) => a - b)), "cm-btn cm-btn-small"),
+    button(
+      "Add time",
+      () => onChange([...values, 9 * 60].sort((a, b) => a - b)),
+      "cm-btn cm-btn-small"
+    )
   );
   return box;
 }
@@ -711,7 +920,11 @@ function remindersSection(): HTMLElement {
   if (!settings) return section;
   section.append(h("h2", {}, "Reminders"));
   section.append(
-    h("p", { class: "cm-muted" }, "Quiz choices set the starting point. Toggles here are the source of truth. Interval reminders respect your active hours; manual timers fire anytime."),
+    h(
+      "p",
+      { class: "cm-muted" },
+      "Quiz choices set the starting point. Toggles here are the source of truth. Interval reminders respect your active hours; manual timers fire anytime."
+    )
   );
   for (const def of CATEGORY_DEFS) {
     const label = h("label", { class: "cm-toggle" });
@@ -728,7 +941,11 @@ function remindersSection(): HTMLElement {
   }
 
   section.append(h("h3", {}, "Intervals"));
-  const intervalDefs: { id: keyof MateSettings["intervals"]; label: string; options: number[] }[] = [
+  const intervalDefs: {
+    id: keyof MateSettings["intervals"];
+    label: string;
+    options: number[];
+  }[] = [
     { id: "focus", label: "Focus check-in", options: [25, 50, 90] },
     { id: "posture", label: "Posture and eyes", options: [30, 50, 90] },
     { id: "water", label: "Water", options: [60, 120, 180] },
@@ -736,7 +953,10 @@ function remindersSection(): HTMLElement {
   ];
   for (const def of intervalDefs) {
     const row = h("div", { class: "cm-row" });
-    const select = h("select", { class: "cm-select", "aria-label": def.label }) as HTMLSelectElement;
+    const select = h("select", {
+      class: "cm-select",
+      "aria-label": def.label,
+    }) as HTMLSelectElement;
     for (const mins of def.options) {
       select.append(h("option", { value: String(mins) }, `every ${mins} min`));
     }
@@ -753,29 +973,64 @@ function remindersSection(): HTMLElement {
 
   section.append(
     timeListEditor("Meal check times", settings.mealTimesMin, (next) => {
-      void saveSettings({ ...settings!, mealTimesMin: next }).then(() => renderPanel());
+      void saveSettings({ ...settings!, mealTimesMin: next }).then(() =>
+        renderPanel()
+      );
     }),
-    timeListEditor("Medication cue times", settings.medicationTimesMin, (next) => {
-      void saveSettings({
-        ...settings!,
-        medicationTimesMin: next,
-        categories: { ...settings!.categories, medication: next.length > 0 ? settings!.categories.medication : settings!.categories.medication },
-      }).then(() => renderPanel());
-    }),
+    timeListEditor(
+      "Medication cue times",
+      settings.medicationTimesMin,
+      (next) => {
+        void saveSettings({
+          ...settings!,
+          medicationTimesMin: next,
+          categories: {
+            ...settings!.categories,
+            medication:
+              next.length > 0
+                ? settings!.categories.medication
+                : settings!.categories.medication,
+          },
+        }).then(() => renderPanel());
+      }
+    )
   );
 
   section.append(h("h3", {}, "Manual timers"));
   const form = h("div", {});
-  const kindSel = h("select", { class: "cm-select", "aria-label": "Timer kind" }) as HTMLSelectElement;
+  const kindSel = h("select", {
+    class: "cm-select",
+    "aria-label": "Timer kind",
+  }) as HTMLSelectElement;
   kindSel.append(
     h("option", { value: "timer" }, "One-off timer"),
-    h("option", { value: "event" }, "Event countdown"),
+    h("option", { value: "event" }, "Event countdown")
   );
-  const labelInput = h("input", { class: "cm-input", placeholder: "Label, e.g. Laundry in washer", maxlength: "200" }) as HTMLInputElement;
-  const minutesInput = h("input", { type: "number", class: "cm-input", value: "45", min: "1", max: "1440", "aria-label": "Minutes" }) as HTMLInputElement;
-  const eventInput = h("input", { type: "datetime-local", class: "cm-input", "aria-label": "Event time" }) as HTMLInputElement;
+  const labelInput = h("input", {
+    class: "cm-input",
+    placeholder: "Label, e.g. Laundry in washer",
+    maxlength: "200",
+  }) as HTMLInputElement;
+  const minutesInput = h("input", {
+    type: "number",
+    class: "cm-input",
+    value: "45",
+    min: "1",
+    max: "1440",
+    "aria-label": "Minutes",
+  }) as HTMLInputElement;
+  const eventInput = h("input", {
+    type: "datetime-local",
+    class: "cm-input",
+    "aria-label": "Event time",
+  }) as HTMLInputElement;
   const followBox = h("input", { type: "checkbox" }) as HTMLInputElement;
-  const followLabel = h("label", { class: "cm-toggle" }, followBox, h("span", {}, "Add 15-minute follow-up (laundry switch)"));
+  const followLabel = h(
+    "label",
+    { class: "cm-toggle" },
+    followBox,
+    h("span", {}, "Add 15-minute follow-up (laundry switch)")
+  );
   const refreshKind = () => {
     const isEvent = kindSel.value === "event";
     minutesInput.style.display = isEvent ? "none" : "";
@@ -790,49 +1045,70 @@ function remindersSection(): HTMLElement {
     labelInput,
     minutesInput,
     eventInput,
-    button("Start timer", async () => {
-      if (!serviceOk) {
-        await toast("error", "Local helper unavailable — approve the Chamber Mate service first.");
-        return;
-      }
-      const label = labelInput.value.trim();
-      if (!label) {
-        await toast("error", "Give the timer a label first.");
-        return;
-      }
-      if (kindSel.value === "event") {
-        const at = Date.parse(eventInput.value);
-        if (!Number.isFinite(at)) {
-          await toast("error", "Pick the event date and time first.");
+    button(
+      "Start timer",
+      async () => {
+        if (!serviceOk) {
+          await toast(
+            "error",
+            "Local helper unavailable — approve the Chamber Mate service first."
+          );
           return;
         }
-        await svc("POST", "/timers", { label, kind: "event", eventAt: at });
-      } else {
-        await svc("POST", "/timers", {
-          label,
-          kind: "timer",
-          minutes: Number(minutesInput.value) || 5,
-          followUpMinutes: followBox.checked ? 15 : null,
-        });
-      }
-      await refreshServiceState();
-      renderPanel();
-      await toast("success", "Timer started. Mate will pop when it is due.");
-    }, "cm-btn cm-btn-primary"),
+        const label = labelInput.value.trim();
+        if (!label) {
+          await toast("error", "Give the timer a label first.");
+          return;
+        }
+        if (kindSel.value === "event") {
+          const at = Date.parse(eventInput.value);
+          if (!Number.isFinite(at)) {
+            await toast("error", "Pick the event date and time first.");
+            return;
+          }
+          await svc("POST", "/timers", { label, kind: "event", eventAt: at });
+        } else {
+          await svc("POST", "/timers", {
+            label,
+            kind: "timer",
+            minutes: Number(minutesInput.value) || 5,
+            followUpMinutes: followBox.checked ? 15 : null,
+          });
+        }
+        await refreshServiceState();
+        renderPanel();
+        await toast("success", "Timer started. Mate will pop when it is due.");
+      },
+      "cm-btn cm-btn-primary"
+    )
   );
   form.append(formRow, followLabel);
 
-  const activeTimers = (svcState?.timers ?? []).filter((t) => t.status === "active");
+  const activeTimers = (svcState?.timers ?? []).filter(
+    (t) => t.status === "active"
+  );
   form.append(h("h3", {}, "Active timers"));
-  if (activeTimers.length === 0) form.append(h("p", { class: "cm-muted" }, "No active timers."));
+  if (activeTimers.length === 0)
+    form.append(h("p", { class: "cm-muted" }, "No active timers."));
   for (const timer of activeTimers) {
     const row = h("div", { class: "cm-list-item" });
     row.append(
-      h("span", {}, `${timer.label} — ${new Date(timer.endsAt).toLocaleString()}`),
-      button("Cancel", async () => {
-        svcState = await svc<MateState>("POST", "/timers/action", { id: timer.id, action: "cancel" });
-        renderPanel();
-      }, "cm-btn cm-btn-small"),
+      h(
+        "span",
+        {},
+        `${timer.label} — ${new Date(timer.endsAt).toLocaleString()}`
+      ),
+      button(
+        "Cancel",
+        async () => {
+          svcState = await svc<MateState>("POST", "/timers/action", {
+            id: timer.id,
+            action: "cancel",
+          });
+          renderPanel();
+        },
+        "cm-btn cm-btn-small"
+      )
     );
     form.append(row);
   }
@@ -845,19 +1121,31 @@ function rememberedSection(): HTMLElement {
   if (!settings) return section;
   section.append(h("h2", {}, "Remembered"));
   section.append(
-    h("p", { class: "cm-muted" }, "Each item resurfaces every 30 minutes until Done or Snoozed. Snoozing one item never pauses Reminder Rules."),
+    h(
+      "p",
+      { class: "cm-muted" },
+      "Each item resurfaces every 30 minutes until Done or Snoozed. Snoozing one item never pauses Reminder Rules."
+    )
   );
   const addRow = h("div", { class: "cm-row" });
-  const input = h("input", { class: "cm-input", placeholder: "Remember to…", maxlength: "500" }) as HTMLInputElement;
+  const input = h("input", {
+    class: "cm-input",
+    placeholder: "Remember to…",
+    maxlength: "500",
+  }) as HTMLInputElement;
   addRow.append(
     input,
-    button("Remind me", async () => {
-      const text = input.value.trim();
-      if (!text || !serviceOk) return;
-      await svc("POST", "/items", { text, quick: false });
-      await refreshServiceState();
-      renderPanel();
-    }, "cm-btn cm-btn-primary"),
+    button(
+      "Remind me",
+      async () => {
+        const text = input.value.trim();
+        if (!text || !serviceOk) return;
+        await svc("POST", "/items", { text, quick: false });
+        await refreshServiceState();
+        renderPanel();
+      },
+      "cm-btn cm-btn-primary"
+    ),
     button("Check reminders now", async () => {
       if (!serviceOk) return;
       svcState = await svc<MateState>("POST", "/tick", { now: Date.now() });
@@ -865,39 +1153,60 @@ function rememberedSection(): HTMLElement {
       renderPendingSlots();
       renderPanel();
       const n = svcState?.pending.length ?? 0;
-      await toast("info", n > 0 ? `${n} item(s) waiting for you.` : "Nothing due right now.");
-    }),
+      await toast(
+        "info",
+        n > 0 ? `${n} item(s) waiting for you.` : "Nothing due right now."
+      );
+    })
   );
   section.append(addRow);
 
   const items = (svcState?.items ?? []).filter((i) => i.status !== "deleted");
   if (items.length === 0) {
-    section.append(h("p", { class: "cm-muted" }, "Nothing remembered yet. Brain Dump in Home works too."));
+    section.append(
+      h(
+        "p",
+        { class: "cm-muted" },
+        "Nothing remembered yet. Brain Dump in Home works too."
+      )
+    );
   }
   for (const item of items) {
     const row = h("div", { class: "cm-list-item" });
     const main = h("div", {});
     if (editingItemId === item.id) {
-      const editInput = h("input", { class: "cm-input", value: item.text, maxlength: "500" }) as HTMLInputElement;
+      const editInput = h("input", {
+        class: "cm-input",
+        value: item.text,
+        maxlength: "500",
+      }) as HTMLInputElement;
       main.append(
         editInput,
-        h("span", { class: "cm-muted" }, ` ${item.status}`),
+        h("span", { class: "cm-muted" }, ` ${item.status}`)
       );
       const actions = h("div", { class: "cm-row" });
       actions.append(
-        button("Save", async () => {
-          editingItemId = null;
-          svcState = await svc<MateState>("POST", "/items/action", {
-            id: item.id,
-            action: "edit",
-            text: editInput.value,
-          });
-          renderPanel();
-        }, "cm-btn cm-btn-primary cm-btn-small"),
-        button("Cancel", () => {
-          editingItemId = null;
-          renderPanel();
-        }, "cm-btn cm-btn-small"),
+        button(
+          "Save",
+          async () => {
+            editingItemId = null;
+            svcState = await svc<MateState>("POST", "/items/action", {
+              id: item.id,
+              action: "edit",
+              text: editInput.value,
+            });
+            renderPanel();
+          },
+          "cm-btn cm-btn-primary cm-btn-small"
+        ),
+        button(
+          "Cancel",
+          () => {
+            editingItemId = null;
+            renderPanel();
+          },
+          "cm-btn cm-btn-small"
+        )
       );
       row.append(main, actions);
       section.append(row);
@@ -911,42 +1220,70 @@ function rememberedSection(): HTMLElement {
           : typeof item.snoozedUntil === "number"
             ? `Snoozed until ${new Date(item.snoozedUntil).toLocaleString()}.`
             : `Next pop ${new Date(item.nextDueAt).toLocaleTimeString()}`;
-    main.append(h("span", {}, item.text), h("div", { class: "cm-muted" }, dueText));
+    main.append(
+      h("span", {}, item.text),
+      h("div", { class: "cm-muted" }, dueText)
+    );
     const actions = h("div", { class: "cm-snooze-row" });
     if (item.status === "pending") {
-      const select = h("select", { class: "cm-select", "aria-label": "Snooze duration" }) as HTMLSelectElement;
+      const select = h("select", {
+        class: "cm-select",
+        "aria-label": "Snooze duration",
+      }) as HTMLSelectElement;
       for (const opt of SNOOZE_OPTIONS) {
         select.append(h("option", { value: opt.id }, opt.label));
       }
       actions.append(
-        button("Done", async () => {
-          svcState = await svc<MateState>("POST", "/items/action", { id: item.id, action: "done" });
-          await logEvents([{ type: "done", text: item.text }]);
-          setCue("celebrate", 3000);
-          await syncBadge();
-          renderPanel();
-        }, "cm-btn cm-btn-primary cm-btn-small"),
+        button(
+          "Done",
+          async () => {
+            svcState = await svc<MateState>("POST", "/items/action", {
+              id: item.id,
+              action: "done",
+            });
+            await logEvents([{ type: "done", text: item.text }]);
+            setCue("celebrate", 3000);
+            await syncBadge();
+            renderPanel();
+          },
+          "cm-btn cm-btn-primary cm-btn-small"
+        ),
         select,
-        button("Snooze", async () => {
-          svcState = await svc<MateState>("POST", "/items/action", {
-            id: item.id,
-            action: "snooze",
-            snoozeOption: select.value,
-          });
-          renderPanel();
-        }, "cm-btn cm-btn-small"),
-        button("Edit", () => {
-          editingItemId = item.id;
-          renderPanel();
-        }, "cm-btn cm-btn-small"),
+        button(
+          "Snooze",
+          async () => {
+            svcState = await svc<MateState>("POST", "/items/action", {
+              id: item.id,
+              action: "snooze",
+              snoozeOption: select.value,
+            });
+            renderPanel();
+          },
+          "cm-btn cm-btn-small"
+        ),
+        button(
+          "Edit",
+          () => {
+            editingItemId = item.id;
+            renderPanel();
+          },
+          "cm-btn cm-btn-small"
+        )
       );
     }
     actions.append(
-      button("Delete", async () => {
-        svcState = await svc<MateState>("POST", "/items/action", { id: item.id, action: "delete" });
-        await syncBadge();
-        renderPanel();
-      }, "cm-btn cm-btn-small"),
+      button(
+        "Delete",
+        async () => {
+          svcState = await svc<MateState>("POST", "/items/action", {
+            id: item.id,
+            action: "delete",
+          });
+          await syncBadge();
+          renderPanel();
+        },
+        "cm-btn cm-btn-small"
+      )
     );
     row.append(main, actions);
     section.append(row);
@@ -972,13 +1309,19 @@ function mateSystem(): string {
 }
 
 function appendChatNode(log: HTMLElement, role: string, text: string): void {
-  const node = h("div", { class: `cm-msg ${role === "user" ? "cm-msg-user" : "cm-msg-assistant"}` }, text);
+  const node = h(
+    "div",
+    { class: `cm-msg ${role === "user" ? "cm-msg-user" : "cm-msg-assistant"}` },
+    text
+  );
   log.append(node);
   log.scrollTop = log.scrollHeight;
 }
 
 async function saveChat(): Promise<void> {
-  chat = chat.slice(-30).map((m) => ({ role: m.role, text: m.text.slice(0, 4000) }));
+  chat = chat
+    .slice(-30)
+    .map((m) => ({ role: m.role, text: m.text.slice(0, 4000) }));
   await saveJson(KEYS.chat, chat);
 }
 
@@ -988,30 +1331,49 @@ function renderProposalCard(slot: HTMLElement): void {
   const card = h("div", { class: "cm-pop" });
   card.append(
     h("strong", {}, `Expansion proposal: ${pendingProposal.name}`),
-    h("pre", { style: "white-space:pre-wrap;font-size:12px" }, JSON.stringify(pendingProposal, null, 2)),
-    h("p", { class: "cm-muted" }, "Nothing activates until you approve. Expanded behaviour is data-only: pop-up text, a joke, music, or an Expression Cue."),
+    h(
+      "pre",
+      { style: "white-space:pre-wrap;font-size:12px" },
+      JSON.stringify(pendingProposal, null, 2)
+    ),
+    h(
+      "p",
+      { class: "cm-muted" },
+      "Nothing activates until you approve. Expanded behaviour is data-only: pop-up text, a joke, music, or an Expression Cue."
+    )
   );
   const row = h("div", { class: "cm-row" });
   row.append(
-    button("Approve expansion", async () => {
-      if (!pendingProposal || !serviceOk) return;
-      const result = validateExpansion(pendingProposal);
-      if (!result.ok) {
-        await toast("error", `Invalid expansion: ${result.reasons.join(", ")}`);
-        return;
-      }
-      await svc("POST", "/expansions", { expansion: result.expansion });
-      await logEvents([{ type: "expansion-approved", text: result.expansion.name }]);
-      pendingProposal = null;
-      await refreshServiceState();
-      renderPanel();
-      await toast("success", "Expansion approved and active.");
-    }, "cm-btn cm-btn-primary"),
+    button(
+      "Approve expansion",
+      async () => {
+        if (!pendingProposal || !serviceOk) return;
+        const result = validateExpansion(pendingProposal);
+        if (!result.ok) {
+          await toast(
+            "error",
+            `Invalid expansion: ${result.reasons.join(", ")}`
+          );
+          return;
+        }
+        await svc("POST", "/expansions", { expansion: result.expansion });
+        await logEvents([
+          { type: "expansion-approved", text: result.expansion.name },
+        ]);
+        pendingProposal = null;
+        await refreshServiceState();
+        renderPanel();
+        await toast("success", "Expansion approved and active.");
+      },
+      "cm-btn cm-btn-primary"
+    ),
     button("Reject", async () => {
-      await logEvents([{ type: "expansion-rejected", text: pendingProposal?.name ?? "" }]);
+      await logEvents([
+        { type: "expansion-rejected", text: pendingProposal?.name ?? "" },
+      ]);
       pendingProposal = null;
       renderPanel();
-    }),
+    })
   );
   card.append(row);
   slot.append(card);
@@ -1021,7 +1383,11 @@ function chatSection(): HTMLElement {
   const section = h("section", { class: "cm-card" });
   section.append(h("h2", {}, "Mate Chat"));
   section.append(
-    h("p", { class: "cm-muted" }, "Talk with Mate through your selected Small Model. Try: “remember to reply to Sam”, “tell me a joke”, or “flip a coin between writing and emailing”."),
+    h(
+      "p",
+      { class: "cm-muted" },
+      "Talk with Mate through your selected Small Model. Try: “remember to reply to Sam”, “tell me a joke”, or “flip a coin between writing and emailing”."
+    )
   );
   const log = h("div", { class: "cm-chat-log", id: "cm-chat-log" });
   for (const msg of chat) {
@@ -1036,12 +1402,16 @@ function chatSection(): HTMLElement {
     maxlength: "2000",
     "aria-label": "Message Mate",
   }) as HTMLInputElement;
-  const send = button("Send", async () => {
-    const text = input.value.trim();
-    if (!text) return;
-    input.value = "";
-    await sendChat(text, log, proposalSlot);
-  }, "cm-btn cm-btn-primary");
+  const send = button(
+    "Send",
+    async () => {
+      const text = input.value.trim();
+      if (!text) return;
+      input.value = "";
+      await sendChat(text, log, proposalSlot);
+    },
+    "cm-btn cm-btn-primary"
+  );
   input.addEventListener("keydown", (event) => {
     if (event.key === "Enter") send.click();
   });
@@ -1065,17 +1435,26 @@ function chatSection(): HTMLElement {
         void svc("POST", "/expansions/action", {
           id: exp.id,
           action: toggle.checked ? "enable" : "disable",
-        }).then(() => refreshServiceState()).then(() => renderPanel());
+        })
+          .then(() => refreshServiceState())
+          .then(() => renderPanel());
       });
       row.append(
         h("span", {}, `${exp.name} (${trig}) — ${exp.message}`),
         toggle,
-        button("Delete", async () => {
-          await svc("POST", "/expansions/action", { id: exp.id, action: "delete" });
-          await logEvents([{ type: "expansion-deleted", text: exp.name }]);
-          await refreshServiceState();
-          renderPanel();
-        }, "cm-btn cm-btn-small"),
+        button(
+          "Delete",
+          async () => {
+            await svc("POST", "/expansions/action", {
+              id: exp.id,
+              action: "delete",
+            });
+            await logEvents([{ type: "expansion-deleted", text: exp.name }]);
+            await refreshServiceState();
+            renderPanel();
+          },
+          "cm-btn cm-btn-small"
+        )
       );
       section.append(row);
     }
@@ -1083,7 +1462,11 @@ function chatSection(): HTMLElement {
   return section;
 }
 
-async function sendChat(text: string, log: HTMLElement, proposalSlot: HTMLElement): Promise<void> {
+async function sendChat(
+  text: string,
+  log: HTMLElement,
+  proposalSlot: HTMLElement
+): Promise<void> {
   chat.push({ role: "user", text });
   appendChatNode(log, "user", text);
 
@@ -1104,7 +1487,12 @@ async function sendChat(text: string, log: HTMLElement, proposalSlot: HTMLElemen
       jokeUsed = picked.usedIds;
       await saveJson(KEYS.jokeUsed, jokeUsed);
       setCue("joke", 6000);
-      await logEvents([{ type: "joke-told", text: `${picked.joke.setup} ${picked.joke.punchline}` }]);
+      await logEvents([
+        {
+          type: "joke-told",
+          text: `${picked.joke.setup} ${picked.joke.punchline}`,
+        },
+      ]);
       chat.push({ role: "assistant", text: picked.joke.setup });
       appendChatNode(log, "assistant", picked.joke.setup);
       const punchline = picked.joke.punchline;
@@ -1118,7 +1506,8 @@ async function sendChat(text: string, log: HTMLElement, proposalSlot: HTMLElemen
     }
   }
 
-  const coinMatch = /flip a coin(?:\s+between\s+(.+?)\s+and\s+(.+?))?\s*[?.!]*$/i.exec(text);
+  const coinMatch =
+    /flip a coin(?:\s+between\s+(.+?)\s+and\s+(.+?))?\s*[?.!]*$/i.exec(text);
   if (coinMatch) {
     if (coinMatch[1] && coinMatch[2]) {
       const winner = coinFlip(coinMatch[1].trim(), coinMatch[2].trim());
@@ -1127,7 +1516,8 @@ async function sendChat(text: string, log: HTMLElement, proposalSlot: HTMLElemen
       appendChatNode(log, "assistant", reply);
       await logEvents([{ type: "coin-flip", text: reply }]);
     } else {
-      const reply = "Give me two options like: flip a coin between writing and emailing.";
+      const reply =
+        "Give me two options like: flip a coin between writing and emailing.";
       chat.push({ role: "assistant", text: reply });
       appendChatNode(log, "assistant", reply);
     }
@@ -1150,7 +1540,9 @@ async function sendChat(text: string, log: HTMLElement, proposalSlot: HTMLElemen
     const replyRaw = result.text?.trim() ?? "";
     if (!replyRaw) throw new Error("empty reply");
     const expansion = parseExpansionProposal(replyRaw);
-    const reply = replyRaw.replace(/```mate-expansion[\s\S]*?```/g, "").trim() || "I have a proposal ready below.";
+    const reply =
+      replyRaw.replace(/```mate-expansion[\s\S]*?```/g, "").trim() ||
+      "I have a proposal ready below.";
     chat.push({ role: "assistant", text: reply });
     appendChatNode(log, "assistant", reply);
     if (expansion) {
@@ -1177,23 +1569,48 @@ function dayLogSection(): HTMLElement {
   }
   section.append(
     button("Write my Recap now", () => writeRecap(), "cm-btn cm-btn-primary"),
-    h("p", { class: "cm-muted" }, `Recap time: ${settings ? minutesToTime(settings.recapTimeMin) : ""} daily. Done list first, zero guilt, created by your Small Model from today's local Day Log.`),
+    h(
+      "p",
+      { class: "cm-muted" },
+      `Recap time: ${settings ? minutesToTime(settings.recapTimeMin) : ""} daily. Done list first, zero guilt, created by your Small Model from today's local Day Log.`
+    )
   );
   section.append(h("h3", {}, "Today"));
   const today = dayKey(Date.now());
-  const todays = events.filter((e) => dayKey(e.ts) === today).slice(-25).reverse();
+  const todays = events
+    .filter((e) => dayKey(e.ts) === today)
+    .slice(-25)
+    .reverse();
   if (todays.length === 0) {
-    section.append(h("p", { class: "cm-muted" }, "No events today yet. Check-ins, Dones, jokes, and Recap decisions will appear here."));
+    section.append(
+      h(
+        "p",
+        { class: "cm-muted" },
+        "No events today yet. Check-ins, Dones, jokes, and Recap decisions will appear here."
+      )
+    );
   }
   for (const e of todays) {
-    const time = new Date(e.ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-    section.append(h("div", { class: "cm-log-line" }, `${time} · ${e.type}${e.text ? ` · ${e.text}` : ""}`));
+    const time = new Date(e.ts).toLocaleTimeString([], {
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+    section.append(
+      h(
+        "div",
+        { class: "cm-log-line" },
+        `${time} · ${e.type}${e.text ? ` · ${e.text}` : ""}`
+      )
+    );
   }
   return section;
 }
 
 function traitSelect(field: keyof Persona, value: string): HTMLSelectElement {
-  const select = h("select", { class: "cm-select", "aria-label": field }) as HTMLSelectElement;
+  const select = h("select", {
+    class: "cm-select",
+    "aria-label": field,
+  }) as HTMLSelectElement;
   for (const opt of PERSONA_ENUMS[field] ?? []) {
     select.append(h("option", { value: opt }, opt.replaceAll("-", " ")));
   }
@@ -1242,7 +1659,10 @@ async function exportAll(): Promise<void> {
     await host.writeClipboard(json);
     await toast("success", "Export copied to clipboard (JSON).");
   } else {
-    await toast("error", "Export is too large for the clipboard and download was blocked here. Reduce Day Log history, then export again.");
+    await toast(
+      "error",
+      "Export is too large for the clipboard and download was blocked here. Reduce Day Log history, then export again."
+    );
   }
 }
 
@@ -1274,7 +1694,10 @@ async function eraseAll(): Promise<void> {
   eraseArmed = false;
   await refreshServiceState();
   renderPanel();
-  await toast("success", "Chamber Mate erased. Everything local is gone — the quiz is ready when you are.");
+  await toast(
+    "success",
+    "Chamber Mate erased. Everything local is gone — the quiz is ready when you are."
+  );
 }
 
 function settingsSection(): HTMLElement {
@@ -1283,35 +1706,55 @@ function settingsSection(): HTMLElement {
   section.append(h("h2", {}, "Settings"));
 
   section.append(h("h3", {}, "Persona"));
-  const nameInput = h("input", { class: "cm-input", value: persona.name, maxlength: "40" }) as HTMLInputElement;
+  const nameInput = h("input", {
+    class: "cm-input",
+    value: persona.name,
+    maxlength: "40",
+  }) as HTMLInputElement;
   const selects = new Map<string, HTMLSelectElement>();
   const traitGrid = h("div", { class: "cm-row" });
-  for (const field of ["ageBand", "genderPresentation", "archetype", "personality", "tone", "humour", "formality"] as const) {
+  for (const field of [
+    "ageBand",
+    "genderPresentation",
+    "archetype",
+    "personality",
+    "tone",
+    "humour",
+    "formality",
+  ] as const) {
     const sel = traitSelect(field, String(persona[field]));
     selects.set(field, sel);
-    traitGrid.append(h("label", { class: "cm-row" }, h("span", {}, `${field}: `), sel));
+    traitGrid.append(
+      h("label", { class: "cm-row" }, h("span", {}, `${field}: `), sel)
+    );
   }
   const personaRow = h("div", { class: "cm-row" });
   personaRow.append(
     h("label", { class: "cm-row" }, h("span", {}, "Name: "), nameInput),
-    button("Save Persona", async () => {
-      if (!persona) return;
-      const next: Persona = {
-        ...persona,
-        name: nameInput.value.trim().slice(0, 40) || persona.name,
-        ageBand: selects.get("ageBand")?.value ?? persona.ageBand,
-        genderPresentation: selects.get("genderPresentation")?.value ?? persona.genderPresentation,
-        archetype: selects.get("archetype")?.value ?? persona.archetype,
-        personality: selects.get("personality")?.value ?? persona.personality,
-        tone: selects.get("tone")?.value ?? persona.tone,
-        humour: selects.get("humour")?.value ?? persona.humour,
-        formality: selects.get("formality")?.value ?? persona.formality,
-      };
-      persona = next;
-      await saveJson(KEYS.persona, next);
-      renderPanel();
-      await toast("success", "Persona saved.");
-    }, "cm-btn cm-btn-primary"),
+    button(
+      "Save Persona",
+      async () => {
+        if (!persona) return;
+        const next: Persona = {
+          ...persona,
+          name: nameInput.value.trim().slice(0, 40) || persona.name,
+          ageBand: selects.get("ageBand")?.value ?? persona.ageBand,
+          genderPresentation:
+            selects.get("genderPresentation")?.value ??
+            persona.genderPresentation,
+          archetype: selects.get("archetype")?.value ?? persona.archetype,
+          personality: selects.get("personality")?.value ?? persona.personality,
+          tone: selects.get("tone")?.value ?? persona.tone,
+          humour: selects.get("humour")?.value ?? persona.humour,
+          formality: selects.get("formality")?.value ?? persona.formality,
+        };
+        persona = next;
+        await saveJson(KEYS.persona, next);
+        renderPanel();
+        await toast("success", "Persona saved.");
+      },
+      "cm-btn cm-btn-primary"
+    )
   );
   section.append(personaRow, traitGrid);
 
@@ -1327,71 +1770,121 @@ function settingsSection(): HTMLElement {
         await saveJson(KEYS.avatar, avatar);
         renderPanel();
       } catch (error) {
-        await toast("error", `DiceBear unreachable: ${error instanceof Error ? error.message : String(error)}`);
+        await toast(
+          "error",
+          `DiceBear unreachable: ${error instanceof Error ? error.message : String(error)}`
+        );
       }
       setCue(idleCue(), 0);
     }),
-    button(retakeArmed ? "Click again to retake quiz (settings kept)" : "Retake quiz", async () => {
-      if (!retakeArmed) {
-        retakeArmed = true;
+    button(
+      retakeArmed
+        ? "Click again to retake quiz (settings kept)"
+        : "Retake quiz",
+      async () => {
+        if (!retakeArmed) {
+          retakeArmed = true;
+          renderPanel();
+          return;
+        }
+        retakeArmed = false;
+        quizMode = "retake";
+        quizDraft = {};
+        quizStep = -1;
         renderPanel();
-        return;
       }
-      retakeArmed = false;
-      quizMode = "retake";
-      quizDraft = {};
-      quizStep = -1;
-      renderPanel();
-    }),
+    )
   );
   section.append(h("h3", {}, "Avatar"), avatarRow);
 
   section.append(h("h3", {}, "Sensory Preferences"));
   const sensoryRow = h("div", { class: "cm-row" });
-  const animSel = h("select", { class: "cm-select", "aria-label": "Animation level" }) as HTMLSelectElement;
+  const animSel = h("select", {
+    class: "cm-select",
+    "aria-label": "Animation level",
+  }) as HTMLSelectElement;
   animSel.append(
     h("option", { value: "gentle" }, "Gentle animation"),
     h("option", { value: "full" }, "Full animation"),
-    h("option", { value: "off" }, "Animation off"),
+    h("option", { value: "off" }, "Animation off")
   );
   animSel.value = settings.sensory.animation;
   animSel.addEventListener("change", () => {
-    void saveSettings({ ...settings!, sensory: { ...settings!.sensory, animation: animSel.value as MateSettings["sensory"]["animation"] } });
+    void saveSettings({
+      ...settings!,
+      sensory: {
+        ...settings!.sensory,
+        animation: animSel.value as MateSettings["sensory"]["animation"],
+      },
+    });
   });
-  const popupSel = h("select", { class: "cm-select", "aria-label": "Popup style" }) as HTMLSelectElement;
-  popupSel.append(h("option", { value: "fade" }, "Fade in softly"), h("option", { value: "pop" }, "Pop in gently"));
+  const popupSel = h("select", {
+    class: "cm-select",
+    "aria-label": "Popup style",
+  }) as HTMLSelectElement;
+  popupSel.append(
+    h("option", { value: "fade" }, "Fade in softly"),
+    h("option", { value: "pop" }, "Pop in gently")
+  );
   popupSel.value = settings.sensory.popupIntensity;
   popupSel.addEventListener("change", () => {
-    void saveSettings({ ...settings!, sensory: { ...settings!.sensory, popupIntensity: popupSel.value as MateSettings["sensory"]["popupIntensity"] } });
+    void saveSettings({
+      ...settings!,
+      sensory: {
+        ...settings!.sensory,
+        popupIntensity:
+          popupSel.value as MateSettings["sensory"]["popupIntensity"],
+      },
+    });
   });
-  sensoryRow.append(h("span", {}, "Animation"), animSel, h("span", {}, "Popups"), popupSel);
+  sensoryRow.append(
+    h("span", {}, "Animation"),
+    animSel,
+    h("span", {}, "Popups"),
+    popupSel
+  );
   const voiceRow = h("label", { class: "cm-toggle" });
-  const voiceBox = h("input", { type: "checkbox", disabled: true }) as HTMLInputElement;
+  const voiceBox = h("input", {
+    type: "checkbox",
+    disabled: true,
+  }) as HTMLInputElement;
   voiceBox.checked = settings.voiceRequested;
   voiceRow.append(
     voiceBox,
-    h("span", {}, "Voice check-ins — waiting on an OpenChamber speak API. Text pops always work."),
+    h(
+      "span",
+      {},
+      "Voice check-ins — waiting on an OpenChamber speak API. Text pops always work."
+    )
   );
   section.append(sensoryRow, voiceRow);
 
   section.append(h("h3", {}, "Your data"));
   section.append(
-    h("p", { class: "cm-muted" }, "Everything stays on this machine and your OpenChamber server. Export is one JSON file including the avatar SVG. Erase All clears local storage and service files, then returns to the quiz."),
+    h(
+      "p",
+      { class: "cm-muted" },
+      "Everything stays on this machine and your OpenChamber server. Export is one JSON file including the avatar SVG. Erase All clears local storage and service files, then returns to the quiz."
+    )
   );
   const dataRow = h("div", { class: "cm-row" });
   dataRow.append(
     button("Export my data (JSON)", () => exportAll(), "cm-btn cm-btn-primary"),
-    button(eraseArmed ? "Click again to ERASE EVERYTHING" : "Erase All", async () => {
-      if (!eraseArmed) {
-        eraseArmed = true;
-        renderPanel();
-        setTimeout(() => {
-          eraseArmed = false;
-        }, 8000);
-        return;
-      }
-      await eraseAll();
-    }, "cm-btn cm-btn-danger"),
+    button(
+      eraseArmed ? "Click again to ERASE EVERYTHING" : "Erase All",
+      async () => {
+        if (!eraseArmed) {
+          eraseArmed = true;
+          renderPanel();
+          setTimeout(() => {
+            eraseArmed = false;
+          }, 8000);
+          return;
+        }
+        await eraseAll();
+      },
+      "cm-btn cm-btn-danger"
+    )
   );
   section.append(dataRow);
   return section;
@@ -1405,29 +1898,50 @@ function aboutSection(withExitNote: boolean): HTMLElement {
   const section = h("section", { class: "cm-card" });
   section.append(h("h2", {}, "About Chamber Mate"));
   section.append(
-    h("p", { class: "cm-muted" }, "A friendly human guide for people who identify with autism and ADHD. Zero guilt is a design invariant: no dying pet, no streak shame."),
+    h(
+      "p",
+      { class: "cm-muted" },
+      "A friendly human guide for people who identify with autism and ADHD. Zero guilt is a design invariant: no dying pet, no streak shame."
+    ),
     h("h3", {}, "Platform limits"),
-    h("p", { class: "cm-muted" }, "OpenChamber has no always-on overlay surface and no extension voice API yet, so Mate lives in this panel and the Work Status section with popover pops. Scheduled pops reach open frames; Pending items persist and surface grouped on next open. Upstream requests are tracked in this repo:"),
+    h(
+      "p",
+      { class: "cm-muted" },
+      "OpenChamber has no always-on overlay surface and no extension voice API yet, so Mate lives in this panel and the Work Status section with popover pops. Scheduled pops reach open frames; Pending items persist and surface grouped on next open. Upstream requests are tracked in this repo:"
+    )
   );
   const links = h("div", { class: "cm-row" });
   links.append(
     linkButton("Overlay surface request", UPSTREAM_OVERLAY_URL),
-    linkButton("Voice API request", UPSTREAM_VOICE_URL),
+    linkButton("Voice API request", UPSTREAM_VOICE_URL)
   );
   section.append(links);
   section.append(
     h("h3", {}, "Attribution"),
-    h("p", { class: "cm-muted" }, "Jokes: CleanComedy dataset (gorovuha/CleanComedy), CC BY 4.0 — filtered deterministic subset shipped in the package. Avatar: DiceBear styles per dicebear.com/licenses (adventurer style CC BY 4.0). Music: Nightwave Plaza stream, credit at plaza.one; stream is played at runtime, not redistributed."),
+    h(
+      "p",
+      { class: "cm-muted" },
+      "Jokes: CleanComedy dataset (gorovuha/CleanComedy), CC BY 4.0 — filtered deterministic subset shipped in the package. Avatar: DiceBear styles per dicebear.com/licenses (adventurer style CC BY 4.0). Music: Nightwave Plaza stream, credit at plaza.one; stream is played at runtime, not redistributed."
+    )
   );
   const creditLinks = h("div", { class: "cm-row" });
   creditLinks.append(
-    linkButton("CleanComedy (CC BY 4.0)", "https://github.com/gorovuha/CleanComedy"),
+    linkButton(
+      "CleanComedy (CC BY 4.0)",
+      "https://github.com/gorovuha/CleanComedy"
+    ),
     linkButton("DiceBear licenses", "https://www.dicebear.com/licenses/"),
-    linkButton("Nightwave Plaza", PLAZA_HOME),
+    linkButton("Nightwave Plaza", PLAZA_HOME)
   );
   section.append(creditLinks);
   if (withExitNote) {
-    section.append(h("p", { class: "cm-muted" }, "Exit Mate lives in Home: it hides Mate and pauses pops and music while keeping your data."));
+    section.append(
+      h(
+        "p",
+        { class: "cm-muted" },
+        "Exit Mate lives in Home: it hides Mate and pauses pops and music while keeping your data."
+      )
+    );
   }
   return section;
 }
@@ -1443,7 +1957,7 @@ let quizDraft: QuizAnswers = {};
 let quizMode: "setup" | "retake" = "setup";
 
 async function generatePersonaDraft(
-  draft: QuizAnswers,
+  draft: QuizAnswers
 ): Promise<{ persona: Persona; note: string }> {
   try {
     const first = await host.generate({
@@ -1483,7 +1997,10 @@ async function commitQuiz(nextPersona: Persona): Promise<void> {
   if (avatar) await saveJson(KEYS.avatar, avatar);
   if (settings) await saveSettings(settings);
   await logEvents([
-    { type: quizMode === "setup" ? "quiz-completed" : "quiz-retaken", text: persona.name },
+    {
+      type: quizMode === "setup" ? "quiz-completed" : "quiz-retaken",
+      text: persona.name,
+    },
   ]);
   quizMode = "setup";
   quizStep = -1;
@@ -1495,16 +2012,21 @@ async function commitQuiz(nextPersona: Persona): Promise<void> {
 
 async function finishQuiz(): Promise<void> {
   const root = appRoot();
-  root.replaceChildren(h("section", { class: "cm-card" }, h("p", {}, "Mate is thinking about your answers…")));
+  root.replaceChildren(
+    h(
+      "section",
+      { class: "cm-card" },
+      h("p", {}, "Mate is thinking about your answers…")
+    )
+  );
   setCue("thinking", 120_000);
   const { persona: draftPersona, note } = await generatePersonaDraft(quizDraft);
   setCue(idleCue(), 0);
   const seed = hashSeed(`${draftPersona.name}|${JSON.stringify(quizDraft)}`);
-  root.replaceChildren();
   const card = h("section", { class: "cm-card" });
   card.append(
     h("h2", {}, `Meet ${draftPersona.name}`),
-    h("p", {}, draftPersona.narrative),
+    h("p", {}, draftPersona.narrative)
   );
   if (note) card.append(h("p", { class: "cm-muted" }, note));
   card.append(h("h3", {}, "Pick an avatar style"));
@@ -1517,7 +2039,7 @@ async function finishQuiz(): Promise<void> {
       } catch {
         // Card falls back to an initial tile.
       }
-    }),
+    })
   );
   for (const style of AVATAR_STYLES) {
     const btn = h("button", { class: "cm-avatar-card", type: "button" });
@@ -1527,7 +2049,9 @@ async function finishQuiz(): Promise<void> {
       holder.innerHTML = sanitizeSvg(svg);
       btn.append(holder);
     } else {
-      btn.append(h("div", { class: "cm-avatar-initial" }, draftPersona.name.slice(0, 1)));
+      btn.append(
+        h("div", { class: "cm-avatar-initial" }, draftPersona.name.slice(0, 1))
+      );
     }
     btn.append(h("div", {}, style.label));
     btn.addEventListener("click", async () => {
@@ -1545,13 +2069,17 @@ async function finishQuiz(): Promise<void> {
   }
   card.append(row);
   card.append(
-    h("p", { class: "cm-muted" }, "Generated once with the DiceBear HTTP API from a stable seed, then cached locally. License per style is recorded in NOTICE and your export."),
+    h(
+      "p",
+      { class: "cm-muted" },
+      "Generated once with the DiceBear HTTP API from a stable seed, then cached locally. License per style is recorded in NOTICE and your export."
+    ),
     button("Back to quiz", () => {
       quizStep = QUIZ_QUESTIONS.length - 1;
       renderPanel();
-    }),
+    })
   );
-  root.append(card);
+  root.replaceChildren(card);
 }
 
 function quizSection(): HTMLElement {
@@ -1562,13 +2090,21 @@ function quizSection(): HTMLElement {
       h(
         "p",
         {},
-        "A friendly human guide for your workday: water and food nudges, time anchors, remembered intentions, and a zero-guilt Recap. Everything stays local, and every category is opt-in.",
+        "A friendly human guide for your workday: water and food nudges, time anchors, remembered intentions, and a zero-guilt Recap. Everything stays local, and every category is opt-in."
       ),
-      h("p", { class: "cm-muted" }, "25 short questions. About two minutes. You can edit every trait and toggle later."),
-      button("Start the quiz", () => {
-        quizStep = 0;
-        renderPanel();
-      }, "cm-btn cm-btn-primary"),
+      h(
+        "p",
+        { class: "cm-muted" },
+        "25 short questions. About two minutes. You can edit every trait and toggle later."
+      ),
+      button(
+        "Start the quiz",
+        () => {
+          quizStep = 0;
+          renderPanel();
+        },
+        "cm-btn cm-btn-primary"
+      )
     );
     return section;
   }
@@ -1582,54 +2118,74 @@ function quizSection(): HTMLElement {
     h("div", {
       class: "cm-progress-bar",
       style: `width:${Math.round(((quizStep + 1) / (QUIZ_QUESTIONS.length + 1)) * 100)}%`,
-    }),
+    })
   );
   section.append(
     progress,
-    h("p", { class: "cm-muted" }, `Question ${quizStep + 1} of ${QUIZ_QUESTIONS.length} · ${question.group}`),
+    h(
+      "p",
+      { class: "cm-muted" },
+      `Question ${quizStep + 1} of ${QUIZ_QUESTIONS.length} · ${question.group}`
+    ),
     h("h2", {}, question.title),
-    h("p", { class: "cm-muted" }, question.help),
+    h("p", { class: "cm-muted" }, question.help)
   );
   if (question.kind === "single") {
     for (const opt of question.options) {
       const selected = quizDraft[question.id] === opt.value;
-      const btn = button(opt.label, () => {
-        quizDraft[question.id] = opt.value;
-        quizStep++;
-        renderPanel();
-      }, `cm-choice${selected ? " cm-choice-selected" : ""}`);
+      const btn = button(
+        opt.label,
+        () => {
+          quizDraft[question.id] = opt.value;
+          quizStep++;
+          renderPanel();
+        },
+        `cm-choice${selected ? " cm-choice-selected" : ""}`
+      );
       section.append(btn);
     }
   } else {
-    const current = new Set(Array.isArray(quizDraft[question.id]) ? (quizDraft[question.id] as string[]) : []);
+    const current = new Set(
+      Array.isArray(quizDraft[question.id])
+        ? (quizDraft[question.id] as string[])
+        : []
+    );
     const chips = h("div", { class: "cm-chips" });
     for (const opt of question.options) {
-      const chip = button(opt.label, () => {
-        if (question.id === "medicationTimes") {
-          if (opt.value === "none") {
-            current.clear();
-            current.add("none");
+      const chip = button(
+        opt.label,
+        () => {
+          if (question.id === "medicationTimes") {
+            if (opt.value === "none") {
+              current.clear();
+              current.add("none");
+            } else {
+              current.delete("none");
+              if (current.has(opt.value)) current.delete(opt.value);
+              else current.add(opt.value);
+            }
+          } else if (current.has(opt.value)) {
+            current.delete(opt.value);
           } else {
-            current.delete("none");
-            if (current.has(opt.value)) current.delete(opt.value);
-            else current.add(opt.value);
+            current.add(opt.value);
           }
-        } else if (current.has(opt.value)) {
-          current.delete(opt.value);
-        } else {
-          current.add(opt.value);
-        }
-        quizDraft[question.id] = [...current];
-        renderPanel();
-      }, `cm-chip${current.has(opt.value) ? " cm-chip-selected" : ""}`);
+          quizDraft[question.id] = [...current];
+          renderPanel();
+        },
+        `cm-chip${current.has(opt.value) ? " cm-chip-selected" : ""}`
+      );
       chips.append(chip);
     }
     section.append(
       chips,
-      button("Next", () => {
-        quizStep++;
-        renderPanel();
-      }, "cm-btn cm-btn-primary"),
+      button(
+        "Next",
+        () => {
+          quizStep++;
+          renderPanel();
+        },
+        "cm-btn cm-btn-primary"
+      )
     );
   }
   const nav = h("div", { class: "cm-row", style: "margin-top:10px" });
@@ -1638,7 +2194,7 @@ function quizSection(): HTMLElement {
       button("Back", () => {
         quizStep--;
         renderPanel();
-      }),
+      })
     );
   }
   if (question.id === "medicationTimes") {
@@ -1647,7 +2203,7 @@ function quizSection(): HTMLElement {
         quizDraft[question.id] = ["none"];
         quizStep++;
         renderPanel();
-      }),
+      })
     );
   }
   section.append(nav);
@@ -1662,8 +2218,8 @@ function renderPanel(): void {
       h(
         "div",
         { class: "cm-banner" },
-        "Local helper not reachable. Approve the Chamber Mate local service in Settings → Extensions. Quiz, avatar, and chat still work; reminders and Day Log need the helper.",
-      ),
+        "Local helper not reachable. Approve the Chamber Mate local service in Settings → Extensions. Quiz, avatar, and chat still work; reminders and Day Log need the helper."
+      )
     );
   }
   if (!settings || !persona) {
@@ -1681,7 +2237,7 @@ function renderPanel(): void {
     chatSection(),
     dayLogSection(),
     settingsSection(),
-    aboutSection(true),
+    aboutSection(true)
   );
   renderPendingSlots();
   if ((svcState?.pending.length ?? 0) > 0) schedulePopCollapse();
@@ -1702,7 +2258,10 @@ async function openMatePopover(anchor: HTMLElement): Promise<void> {
       data: {},
     });
   } catch {
-    await toast("info", "Reminder pop-out needs a newer OpenChamber with popover support. Pending items are listed in the panel.");
+    await toast(
+      "info",
+      "Reminder pop-out needs a newer OpenChamber with popover support. Pending items are listed in the panel."
+    );
   }
 }
 
@@ -1713,7 +2272,18 @@ function renderStatus(): void {
     const card = h("div", { class: "cm-status-card" });
     card.append(
       avatarWrap(true),
-      h("div", {}, h("strong", {}, "Chamber Mate"), h("div", { class: "cm-muted" }, settings?.exited ? "Resting — open the panel to bring Mate back." : "Take the quiz to meet your guide.")),
+      h(
+        "div",
+        {},
+        h("strong", {}, "Chamber Mate"),
+        h(
+          "div",
+          { class: "cm-muted" },
+          settings?.exited
+            ? "Resting — open the panel to bring Mate back."
+            : "Take the quiz to meet your guide."
+        )
+      )
     );
     root.append(card);
     void host.setHeight(120).catch(() => undefined);
@@ -1726,12 +2296,14 @@ function renderStatus(): void {
   col.append(
     h("strong", {}, persona.name),
     h("div", { class: "cm-muted" }, cueStatusText(currentCue)),
-    h("div", { "data-pending-slot": "" }),
+    h("div", { "data-pending-slot": "" })
   );
   const actions = h("div", { class: "cm-row" });
   actions.append(
     button("Open Mate", () => host.openSurface("plugin:chamber-mate")),
-    pendingCount > 0 ? button("View waiting", () => openMatePopover(wrap)) : h("span", {}),
+    pendingCount > 0
+      ? button("View waiting", () => openMatePopover(wrap))
+      : h("span", {})
   );
   card.append(wrap, col);
   root.append(card, actions);
@@ -1747,7 +2319,7 @@ function renderPopover(): void {
   head.append(
     avatarWrap(true),
     h("strong", {}, persona?.name ?? "Chamber Mate"),
-    button("Close", () => host.close(), "cm-btn cm-btn-small"),
+    button("Close", () => host.close(), "cm-btn cm-btn-small")
   );
   card.append(head, h("div", { "data-pending-slot": "" }));
   root.append(card);
@@ -1777,6 +2349,7 @@ async function boot(): Promise<void> {
 }
 
 host.onReady((ctx) => {
+  readySeen = true;
   surface = ctx.surface;
   document.body.dataset.theme = ctx.theme.mode;
   try {
@@ -1790,6 +2363,18 @@ host.onReady((ctx) => {
   }
 });
 
+// Outside a host iframe no ready snapshot ever arrives. Boot after a
+// short grace period so the panel still renders standalone; host
+// calls then fail soft through the existing catches.
+let readySeen = false;
+setTimeout(() => {
+  if (!readySeen && !booted) {
+    booted = true;
+    surface = "panel";
+    void boot();
+  }
+}, 1500);
+
 host.onServiceEvent((event) => {
   if (event.topic !== "mate:pending") return;
   void refreshServiceState().then(() => {
@@ -1801,5 +2386,3 @@ host.onServiceEvent((event) => {
     renderPendingSlots();
   });
 });
-
-
