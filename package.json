@@ -17,7 +17,8 @@
     "typecheck": "tsc --noEmit",
     "test": "node --test tests/*.test.ts",
     "check": "pnpm run typecheck && pnpm run build && pnpm test",
-    "jokes": "node scripts/fetch-jokes.mjs"
+    "jokes": "node scripts/fetch-jokes.mjs",
+    "prepare": "husky"
   },
   "dependencies": {
     "@openchamber/sdk": "^2.8.3"
