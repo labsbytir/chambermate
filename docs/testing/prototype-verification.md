@@ -39,14 +39,14 @@ Rulings:
 
 ## Runs
 
-| #   | Check                             | Method                                                | Verdict             | Evidence                                                                                 |
-| --- | --------------------------------- | ----------------------------------------------------- | ------------------- | ---------------------------------------------------------------------------------------- |
-| 1   | typecheck + unit tests + manifest | `pnpm run check`                                      | VERIFIED (pre-loop) | 37/37 tests pass, bundles built                                                          |
-| 2   | Built service wire                | standalone spawn, /health, bad/good /schedule, /state | VERIFIED (pre-loop) | status 200/400/200/200                                                                   |
-| 3   | UI smoke (quiz to Home)           | happy-dom harness, real bundle clicks                 | VERIFIED            | quiz → avatar pick → Home → joke; found/fixed hostless boot hang and storage-write stall |
-| 4   | Local host install                | registry entry + app log/screenshot                   | pending             |                                                                                          |
-| 5   | In-host panel render              | desktop app screenshot                                | pending             |                                                                                          |
-| 6   | Whole-branch review               | fresh reviewer subagent                               | pending             |                                                                                          |
+| #   | Check                             | Method                                                | Verdict                 | Evidence                                                                                                                                                                                 |
+| --- | --------------------------------- | ----------------------------------------------------- | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | typecheck + unit tests + manifest | `pnpm run check`                                      | VERIFIED                | 56/56 tests pass, bundles built                                                                                                                                                          |
+| 2   | Built service wire                | standalone spawn, /health, bad/good /schedule, /state | VERIFIED (pre-loop)     | status 200/400/200/200                                                                                                                                                                   |
+| 3   | UI smoke (quiz to Home)           | happy-dom harness, real bundle clicks                 | VERIFIED                | quiz → avatar pick → Home → joke; found/fixed hostless boot hang and storage-write stall                                                                                                 |
+| 4   | Local host install                | registry entry + app log/screenshot                   | VERIFIED (registration) | source literal `path` (host enum path/zip/git); backup at extensions.json.bak-chambermate-20261211; no new Invalid extensions store lines after fix                                      |
+| 5   | In-host panel render              | desktop app screenshot                                | INCONCLUSIVE            | app not restarted (user session active in same app); manifest parses under SDK parser; bundle flow verified hostless; open Settings → Extensions, click Chamber Mate rail icon to finish |
+| 6   | Whole-branch review               | fresh reviewer subagent                               | DONE, findings fixed    | 3 Critical + 18 Important fixed across core/service/panel commits; minors deferred in Fixes section                                                                                      |
 
 ## Fixes landed by this loop
 
@@ -62,3 +62,25 @@ Rulings:
   entrypoint refuses tokenless start; tick/timer validation;
   schedule answers before emit, emit only on fired;
   full-state export route; expansion run route.
+- Reviewer pass 1 (panel): DOMParser allowlist SVG sanitizer;
+  honest erase (service failure aborts, storage failure kept
+  armed); always-sync settings with divergence push at boot;
+  fresh full export with fail-loud service check; DiceBear
+  timeout plus style-first single fetch; expansion execution
+  on arrival and via Run; modal collapse-on-action with
+  hover/focus hold; exited status renders no avatar; popover
+  unique ids and setHeight; category gates for timers and
+  event countdowns; Plaza without crossOrigin plus ended/error
+  sync; quiz single-flight; WCAG contrast, labels, live
+  regions, progressbar and avatar roles, focus ring.
+- Local install: first registry attempt used source `folder`,
+  which failed the host store schema (enum path/zip/git) and
+  produced Invalid extensions store log lines. Backup restored
+  immediately, then re-registered with source `path`. No new
+  Invalid lines after the corrected registration.
+
+Deferred minors (reviewer): rule snooze indefinite uses a
+365-day delay; retention pruning exists for items/timers/
+anchor stamps; settings editors for active hours and recap
+time are not in the panel; upstream tracking issues live in
+this repo rather than openchamber/openchamber.
