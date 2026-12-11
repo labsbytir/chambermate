@@ -77,10 +77,74 @@ export function cueSvg(name: CueName): string {
   }
 }
 
+const ALLOWED_TAGS = new Set([
+  "svg",
+  "g",
+  "defs",
+  "path",
+  "circle",
+  "ellipse",
+  "rect",
+  "line",
+  "polyline",
+  "polygon",
+  "text",
+  "tspan",
+  "title",
+  "desc",
+  "linearGradient",
+  "radialGradient",
+  "stop",
+  "clipPath",
+  "mask",
+  "pattern",
+  "use",
+]);
+
 export function sanitizeSvg(svg: string): string {
-  return svg
-    .replace(/<script[\s\S]*?<\/script>/gi, "")
-    .replace(/\son\w+\s*=\s*"[^"]*"/gi, "")
-    .replace(/\son\w+\s*=\s*'[^']*'/gi, "")
-    .replace(/href\s*=\s*"javascript:[^"]*"/gi, 'href="#"');
+  if (
+    typeof DOMParser === "undefined" ||
+    typeof XMLSerializer === "undefined"
+  ) {
+    return "";
+  }
+  let doc: Document;
+  try {
+    doc = new DOMParser().parseFromString(svg, "image/svg+xml");
+  } catch {
+    return "";
+  }
+  if (doc.querySelector("parsererror")) return "";
+  const root = doc.documentElement;
+  if (!root || root.tagName.toLowerCase() !== "svg") return "";
+
+  const walk = (node: Element): void => {
+    for (const child of [...node.children]) {
+      const tag = child.tagName.toLowerCase();
+      if (!ALLOWED_TAGS.has(tag)) {
+        child.remove();
+        continue;
+      }
+      for (const attr of [...child.attributes]) {
+        const name = attr.name.toLowerCase();
+        const value = attr.value.trim();
+        if (
+          name.startsWith("on") ||
+          name === "style" ||
+          name === "src" ||
+          ((name === "href" || name === "xlink:href") && !value.startsWith("#"))
+        ) {
+          child.removeAttribute(attr.name);
+        }
+      }
+      walk(child);
+    }
+  };
+  walk(root);
+  for (const attr of [...root.attributes]) {
+    const name = attr.name.toLowerCase();
+    if (name.startsWith("on") || name === "style")
+      root.removeAttribute(attr.name);
+  }
+  return new XMLSerializer().serializeToString(root);
 }

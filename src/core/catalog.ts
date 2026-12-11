@@ -340,7 +340,8 @@ export const RULES: RuleDef[] = [
     offsetMin: 0,
     cue: "reminder",
     label: "Focus check-in",
-    popText: "Quick focus check: are you still on the task you meant, or in a rabbit hole? No judgement either way.",
+    popText:
+      "Quick focus check: are you still on the task you meant, or in a rabbit hole? No judgement either way.",
   },
   {
     id: "posture",
@@ -350,7 +351,8 @@ export const RULES: RuleDef[] = [
     offsetMin: 10,
     cue: "stretch",
     label: "Posture and eyes",
-    popText: "Drop your shoulders, unclench your jaw, and look far away for 20 seconds.",
+    popText:
+      "Drop your shoulders, unclench your jaw, and look far away for 20 seconds.",
   },
   {
     id: "water",
@@ -370,11 +372,16 @@ export const RULES: RuleDef[] = [
     offsetMin: 30,
     cue: "reminder",
     label: "Bio break",
-    popText: "Bio break: bathroom, refill your water, stretch — two minutes away from the screen.",
+    popText:
+      "Bio break: bathroom, refill your water, stretch — two minutes away from the screen.",
   },
 ];
 
-export const SNOOZE_OPTIONS: { id: string; label: string; ms: number | null }[] = [
+export const SNOOZE_OPTIONS: {
+  id: string;
+  label: string;
+  ms: number | null;
+}[] = [
   { id: "10m", label: "10 minutes", ms: 10 * 60_000 },
   { id: "30m", label: "30 minutes", ms: 30 * 60_000 },
   { id: "1h", label: "1 hour", ms: 3600_000 },
@@ -385,10 +392,27 @@ export const SNOOZE_OPTIONS: { id: string; label: string; ms: number | null }[] 
 ];
 
 export const AVATAR_STYLES: { id: string; label: string; license: string }[] = [
-  { id: "lorelei", label: "Lorelei — warm illustrated guide", license: "DiceBear style terms apply" },
-  { id: "notionists", label: "Notionists — calm minimal figure", license: "DiceBear style terms apply" },
-  { id: "open-peeps", label: "Open Peeps — friendly flat figure", license: "DiceBear style terms apply" },
-  { id: "adventurer", label: "Adventurer — playful guide", license: "CC BY 4.0 — attribution in NOTICE" },
+  {
+    id: "lorelei",
+    label: "Lorelei — warm illustrated guide",
+    license: "CC0 1.0 — DiceBear lorelei style, no attribution required",
+  },
+  {
+    id: "notionists",
+    label: "Notionists — calm minimal figure",
+    license: "CC0 1.0 — DiceBear notionists style, no attribution required",
+  },
+  {
+    id: "open-peeps",
+    label: "Open Peeps — friendly flat figure",
+    license: "CC0 1.0 — DiceBear open-peeps style, no attribution required",
+  },
+  {
+    id: "adventurer",
+    label: "Adventurer — playful guide",
+    license:
+      "CC BY 4.0 — adventurer style by Lisa Wischofsky (Figma), attribution in NOTICE",
+  },
 ];
 
 export const EXPANSION_ACTIONS: string[] = [

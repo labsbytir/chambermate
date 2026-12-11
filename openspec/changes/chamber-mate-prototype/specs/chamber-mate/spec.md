@@ -98,11 +98,14 @@ autoplay, with credit link and stop on Exit.
 
 ### Requirement: Local storage, Export, Erase
 
-All Mate data SHALL remain local. Settings live in host storage;
-Day Log, items, timers, expansions, and avatar live in service
-files. Export SHALL produce one JSON file including the avatar
-SVG. Erase All SHALL clear both stores, stop timers and music,
-and return to unconfigured quiz state.
+All Mate data SHALL remain local. Settings, Persona, avatar,
+chat history, and joke rotation live in host storage; the
+service synchronizes a settings copy and owns Day Log, items,
+timers, and expansions in its data files. Export SHALL produce
+one JSON file including the avatar SVG and its license. Erase
+All SHALL clear both stores, stop timers and music, and return
+to unconfigured quiz state; if either store cannot be cleared,
+erase reports failure instead of claiming success.
 
 #### Scenario: erase
 

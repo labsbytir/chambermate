@@ -91,6 +91,11 @@ describe("panel UI smoke (host unavailable path)", () => {
     ) as HTMLButtonElement | null;
     assert.ok(card, "avatar style card missing");
     card!.click();
+    await waitFor("use avatar enabled", () => {
+      const use = findButton(doc, "Use this avatar");
+      return Boolean(use && !use.disabled);
+    });
+    findButton(doc, "Use this avatar")!.click();
 
     await waitFor(
       "home sections",

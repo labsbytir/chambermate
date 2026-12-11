@@ -22,6 +22,7 @@ import {
   parseTimeToMinutes,
   validateExpansion,
   validatePersonaDraft,
+  validateSettings,
 } from "../core/engine.ts";
 import type {
   CueName,
@@ -56,7 +57,10 @@ interface AvatarState {
   style: string;
   seed: string;
   svg: string;
+  license: string;
 }
+
+let warnedStoreWarning = false;
 
 const host = connectHost();
 
@@ -116,7 +120,14 @@ function button(
     label
   ) as HTMLButtonElement;
   btn.addEventListener("click", () => {
-    void onClick();
+    void Promise.resolve()
+      .then(onClick)
+      .catch((error: unknown) => {
+        void toast(
+          "error",
+          `Something went wrong: ${error instanceof Error ? error.message : String(error)}`
+        );
+      });
   });
   return btn;
 }
@@ -183,11 +194,25 @@ async function refreshServiceState(): Promise<void> {
     const loaded = await svc<{
       state: MateState;
       settings: MateSettings | null;
+      warning?: string | null;
     }>("GET", "/state");
     svcState = loaded.state;
     serviceOk = true;
-    if (!loaded.settings && settings) {
-      await svc("POST", "/settings", { settings });
+    if (loaded.warning && !warnedStoreWarning) {
+      warnedStoreWarning = true;
+      await toast("error", `Chamber Mate service: ${loaded.warning}`);
+    }
+    // Panel settings are the source of truth; push on any divergence,
+    // not only when the service copy is missing.
+    if (
+      settings &&
+      JSON.stringify(loaded.settings) !== JSON.stringify(settings)
+    ) {
+      try {
+        svcState = await svc<MateState>("POST", "/settings", { settings });
+      } catch {
+        serviceOk = false;
+      }
     }
   } catch {
     serviceOk = false;
@@ -209,15 +234,14 @@ async function saveSettings(next: MateSettings): Promise<void> {
   document.body.dataset.anim = next.sensory.animation;
   document.body.dataset.popup = next.sensory.popupIntensity;
   await saveJson(KEYS.settings, next);
-  if (serviceOk) {
-    try {
-      const state = await svc<MateState>("POST", "/settings", {
-        settings: next,
-      });
-      svcState = state;
-    } catch {
-      serviceOk = false;
-    }
+  try {
+    const state = await svc<MateState>("POST", "/settings", {
+      settings: next,
+    });
+    svcState = state;
+    serviceOk = true;
+  } catch {
+    serviceOk = false;
   }
 }
 
@@ -272,6 +296,10 @@ function cueStatusText(name: CueName): string {
 function avatarWrap(small = false): HTMLElement {
   const wrap = h("div", {
     class: `cm-avatar-wrap${small ? " cm-avatar-small" : ""}`,
+    role: "img",
+    "aria-label": persona
+      ? `${persona.name}, your Chamber Mate guide`
+      : "Chamber Mate",
   });
   const circle = h("div", { class: "cm-avatar-circle" });
   if (avatar?.svg) {
@@ -292,6 +320,37 @@ function avatarWrap(small = false): HTMLElement {
   layer.innerHTML = cueSvg(currentCue);
   wrap.append(circle, layer);
   return wrap;
+}
+
+const executedExpansions = new Set<string>();
+
+async function executeExpansionEntry(entry: PendingEntry): Promise<void> {
+  if (executedExpansions.has(entry.id)) return;
+  executedExpansions.add(entry.id);
+  for (const action of entry.actions ?? []) {
+    if (action === "tell-joke") {
+      await tellJoke();
+    } else if (action === "play-music") {
+      if (settings?.musicEnabled && !musicPlaying) await toggleMusic();
+    } else if (action === "stop-music") {
+      if (musicPlaying) await toggleMusic();
+    } else if (action === "set-cue") {
+      setCue(entry.cue, 6000);
+    }
+    // "show-pop" is the Pending pop itself.
+  }
+}
+
+async function executeNewExpansions(): Promise<void> {
+  for (const entry of svcState?.pending ?? []) {
+    if (entry.kind === "expansion") {
+      await executeExpansionEntry(entry);
+    }
+  }
+  const live = new Set((svcState?.pending ?? []).map((p) => p.id));
+  for (const id of [...executedExpansions]) {
+    if (!live.has(id)) executedExpansions.delete(id);
+  }
 }
 
 async function actPending(
@@ -320,7 +379,10 @@ async function actPending(
     return;
   }
   await syncBadge();
+  executedExpansions.delete(entry.id);
   if (action === "done") setCue("celebrate");
+  popExpanded = false;
+  if (popTimer) clearTimeout(popTimer);
   renderPendingSlots();
   if (surface === "panel") renderPanelDynamic();
 }
@@ -396,6 +458,24 @@ function renderPendingInto(container: HTMLElement): void {
     return;
   }
   const pop = h("div", { class: "cm-pop" });
+  pop.addEventListener("mouseenter", () => {
+    popHold = true;
+    if (popTimer) clearTimeout(popTimer);
+  });
+  pop.addEventListener("mouseleave", () => {
+    popHold = false;
+    if (!pop.contains(document.activeElement)) schedulePopCollapse();
+  });
+  pop.addEventListener("focusin", () => {
+    popHold = true;
+    if (popTimer) clearTimeout(popTimer);
+  });
+  pop.addEventListener("focusout", (event) => {
+    const next = (event as FocusEvent).relatedTarget as Node | null;
+    if (next && pop.contains(next)) return;
+    popHold = false;
+    schedulePopCollapse();
+  });
   pop.append(
     h(
       "strong",
@@ -409,9 +489,13 @@ function renderPendingInto(container: HTMLElement): void {
   container.append(pop);
 }
 
+let popHold = false;
+
 function schedulePopCollapse(): void {
   if (popTimer) clearTimeout(popTimer);
+  if (popHold) return;
   popTimer = setTimeout(() => {
+    if (popHold) return;
     popExpanded = false;
     renderPendingSlots();
   }, 10_000);
@@ -425,13 +509,35 @@ function renderPendingSlots(): void {
     });
 }
 
+function syncMusicUi(): void {
+  document
+    .querySelectorAll<HTMLElement>("[data-music-toggle]")
+    .forEach((el) => {
+      el.textContent = musicPlaying ? "Stop Plaza" : "Play Plaza lofi";
+    });
+}
+
 function ensureAudio(): HTMLAudioElement {
   if (!audioEl) {
     audioEl = document.createElement("audio");
-    audioEl.crossOrigin = "anonymous";
     audioEl.src = PLAZA_MP3;
     audioEl.preload = "none";
     audioEl.volume = settings?.musicVolume ?? 0.7;
+    audioEl.addEventListener("ended", () => {
+      musicPlaying = false;
+      syncMusicUi();
+    });
+    audioEl.addEventListener("error", () => {
+      const wasPlaying = musicPlaying;
+      musicPlaying = false;
+      syncMusicUi();
+      if (wasPlaying) {
+        void toast(
+          "error",
+          "Plaza stream stopped (network or host playback limit)."
+        );
+      }
+    });
   }
   return audioEl;
 }
@@ -455,11 +561,7 @@ async function toggleMusic(): Promise<void> {
       return;
     }
   }
-  document
-    .querySelectorAll<HTMLElement>("[data-music-toggle]")
-    .forEach((el) => {
-      el.textContent = musicPlaying ? "Stop Plaza" : "Play Plaza lofi";
-    });
+  syncMusicUi();
 }
 
 async function tellJoke(target?: HTMLElement): Promise<void> {
@@ -504,7 +606,13 @@ async function writeRecap(entry?: PendingEntry): Promise<void> {
     const result = await host.generate({
       system: [
         `You are ${persona?.name ?? "Chamber Mate"}, a ${persona?.tone ?? "gentle"} ${persona?.archetype ?? "guide"} companion for a person who identifies with autism and ADHD.`,
-        "Write today's Recap, max 220 words. Structure: a short warm opening; a bullet list of DONE things first, from the events; one gentle line naming anything still Pending without shame; one tiny optional step for tomorrow.",
+        "Write today's Recap, max 220 words. Structure: a short warm opening; a bullet list of DONE things first, from the events; one gentle line naming anything still Pending without shame; one tiny optional step for tomorrow." +
+          (settings?.categories.messages
+            ? " Include one gentle line prompting a check for messages read earlier but not yet replied to."
+            : "") +
+          (settings?.categories.dayend
+            ? " End with a one-line desk-sweep prompt (cups and plates off the desk) under a Wrap-up heading."
+            : ""),
         "Zero guilt. Celebrate small wins. No medical advice, diagnoses, or health claims. Never mention being a model. If there are no events, say the day is still being written and celebrate showing up.",
       ].join(" "),
       prompt: `Persona: ${persona?.narrative ?? ""}\n\nToday's Day Log events:\n${lines || "(no Mate events logged today yet)"}\n\nWrite the Recap now.`,
@@ -604,7 +712,11 @@ function homeSection(): HTMLElement {
   textCol.append(
     h("h2", {}, persona.name),
     h("p", { class: "cm-muted" }, persona.narrative),
-    h("p", { id: "cm-cue-status" }, cueStatusText(currentCue))
+    h(
+      "p",
+      { id: "cm-cue-status", "aria-live": "polite" },
+      cueStatusText(currentCue)
+    )
   );
   head.append(avatarWrap(), textCol);
   section.append(head);
@@ -619,7 +731,10 @@ function homeSection(): HTMLElement {
     );
   }
 
-  const pendingSlot = h("div", { "data-pending-slot": "" });
+  const pendingSlot = h("div", {
+    "data-pending-slot": "",
+    "aria-live": "polite",
+  });
   section.append(pendingSlot);
 
   const tools = h("div", {});
@@ -630,6 +745,7 @@ function homeSection(): HTMLElement {
     const dumpInput = h("input", {
       class: "cm-input",
       placeholder: "Brain dump: park a thought…",
+      "aria-label": "Brain dump",
       maxlength: "500",
     }) as HTMLInputElement;
     dumpRow.append(
@@ -654,6 +770,7 @@ function homeSection(): HTMLElement {
     const goalInput = h("input", {
       class: "cm-input",
       placeholder: "Pinned goal above Mate…",
+      "aria-label": "Pinned goal",
       maxlength: "200",
     }) as HTMLInputElement;
     goalRow.append(
@@ -681,6 +798,7 @@ function homeSection(): HTMLElement {
       const stepInput = h("input", {
         class: "cm-input",
         placeholder: "What is the tiniest 2-minute step?",
+        "aria-label": "Your tiniest 2-minute step",
         maxlength: "200",
       }) as HTMLInputElement;
       const row = h("div", { class: "cm-row" });
@@ -721,11 +839,13 @@ function homeSection(): HTMLElement {
     const coinA = h("input", {
       class: "cm-input",
       placeholder: "Option A",
+      "aria-label": "Coin flip option A",
       maxlength: "60",
     }) as HTMLInputElement;
     const coinB = h("input", {
       class: "cm-input",
       placeholder: "Option B",
+      "aria-label": "Coin flip option B",
       maxlength: "60",
     }) as HTMLInputElement;
     const coinOut = h("span", { "aria-live": "polite" }, "");
@@ -1009,6 +1129,7 @@ function remindersSection(): HTMLElement {
   const labelInput = h("input", {
     class: "cm-input",
     placeholder: "Label, e.g. Laundry in washer",
+    "aria-label": "Timer label",
     maxlength: "200",
   }) as HTMLInputElement;
   const minutesInput = h("input", {
@@ -1112,7 +1233,17 @@ function remindersSection(): HTMLElement {
     );
     form.append(row);
   }
-  section.append(form);
+  if (settings.categories.timers) {
+    section.append(form);
+  } else {
+    section.append(
+      h(
+        "p",
+        { class: "cm-muted" },
+        "Chore timers are off in the toggles above. Enable Chore timers to start appliance and laundry timers."
+      )
+    );
+  }
   return section;
 }
 
@@ -1131,6 +1262,7 @@ function rememberedSection(): HTMLElement {
   const input = h("input", {
     class: "cm-input",
     placeholder: "Remember to…",
+    "aria-label": "New remembered item",
     maxlength: "500",
   }) as HTMLInputElement;
   addRow.append(
@@ -1295,10 +1427,21 @@ function mateSystem(): string {
   const traits = persona
     ? `You are ${persona.name}, a ${persona.tone} ${persona.archetype} with a ${persona.personality} personality and ${persona.formality} formality. ${persona.narrative}`
     : "You are Chamber Mate, a friendly guide.";
-  const active = (svcState?.expansions ?? [])
-    .filter((e) => e.enabled)
-    .map((e) => `- ${e.name}: ${e.message}`)
-    .join("\n");
+  const enabledExps = (svcState?.expansions ?? []).filter((e) => e.enabled);
+  const activeLines: string[] = [];
+  let activeChars = 0;
+  for (const e of enabledExps) {
+    const line = `- ${e.name}: ${e.message}`;
+    if (activeChars + line.length > 2000) break;
+    activeLines.push(line);
+    activeChars += line.length + 1;
+  }
+  if (activeLines.length < enabledExps.length) {
+    activeLines.push(
+      `- …and ${enabledExps.length - activeLines.length} more (see panel)`
+    );
+  }
+  const active = activeLines.join("\n");
   return [
     traits,
     "Rules: zero guilt; celebrate small wins; no medical advice, diagnoses, or health claims; keep replies short (2-4 sentences) unless asked for detail.",
@@ -1363,7 +1506,10 @@ function renderProposalCard(slot: HTMLElement): void {
         pendingProposal = null;
         await refreshServiceState();
         renderPanel();
-        await toast("success", "Expansion approved and active.");
+        await toast(
+          "success",
+          "Expansion approved. It fires on its trigger, or use Run in Mate Chat."
+        );
       },
       "cm-btn cm-btn-primary"
     ),
@@ -1389,7 +1535,13 @@ function chatSection(): HTMLElement {
       "Talk with Mate through your selected Small Model. Try: “remember to reply to Sam”, “tell me a joke”, or “flip a coin between writing and emailing”."
     )
   );
-  const log = h("div", { class: "cm-chat-log", id: "cm-chat-log" });
+  const log = h("div", {
+    class: "cm-chat-log",
+    id: "cm-chat-log",
+    role: "log",
+    "aria-live": "polite",
+    "aria-label": "Mate Chat history",
+  });
   for (const msg of chat) {
     appendChatNode(log, msg.role, msg.text);
   }
@@ -1443,6 +1595,18 @@ function chatSection(): HTMLElement {
         h("span", {}, `${exp.name} (${trig}) — ${exp.message}`),
         toggle,
         button(
+          "Run",
+          async () => {
+            if (!serviceOk) return;
+            svcState = await svc<MateState>("POST", "/expansions/run", {
+              id: exp.id,
+            });
+            await executeNewExpansions();
+            renderPanel();
+          },
+          "cm-btn cm-btn-small"
+        ),
+        button(
           "Delete",
           async () => {
             await svc("POST", "/expansions/action", {
@@ -1471,6 +1635,14 @@ async function sendChat(
   appendChatNode(log, "user", text);
 
   const rememberText = parseRememberIntent(text);
+  if (rememberText && !serviceOk) {
+    const reply =
+      "I could not park that yet: the local helper is unavailable, so nothing was remembered. Approve the Chamber Mate service in Settings → Extensions, then say it again.";
+    chat.push({ role: "assistant", text: reply });
+    appendChatNode(log, "assistant", reply);
+    await saveChat();
+    return;
+  }
   if (rememberText && serviceOk) {
     await svc("POST", "/items", { text: rememberText, quick: false });
     await refreshServiceState();
@@ -1620,12 +1792,39 @@ function traitSelect(field: keyof Persona, value: string): HTMLSelectElement {
 
 async function fetchAvatarSvg(style: string, seed: string): Promise<string> {
   const url = `https://api.dicebear.com/11.x/${style}/svg?seed=${encodeURIComponent(seed)}`;
-  const response = await fetch(url);
+  const signal =
+    typeof AbortSignal !== "undefined" && "timeout" in AbortSignal
+      ? AbortSignal.timeout(8000)
+      : undefined;
+  const response = await fetch(url, { signal });
   if (!response.ok) throw new Error(`DiceBear answered ${response.status}`);
-  return response.text();
+  const declared = Number(response.headers.get("content-length") ?? 0);
+  if (declared > 512_000) throw new Error("DiceBear avatar too large");
+  const text = await response.text();
+  if (text.length > 512_000) throw new Error("DiceBear avatar too large");
+  return text;
 }
 
 async function exportAll(): Promise<void> {
+  await refreshServiceState();
+  if (!serviceOk) {
+    await toast(
+      "error",
+      "Export needs the local helper for the full Day Log. Approve the Chamber Mate service in Settings → Extensions, then export again. Nothing was exported."
+    );
+    return;
+  }
+  let freshState: MateState;
+  try {
+    const exported = await svc<{ state: MateState }>("GET", "/export");
+    freshState = exported.state;
+  } catch (error) {
+    await toast(
+      "error",
+      `Export failed while reading the full Day Log: ${error instanceof Error ? error.message : String(error)}`
+    );
+    return;
+  }
   const payload = {
     exportedAt: new Date().toISOString(),
     version: 1,
@@ -1633,11 +1832,13 @@ async function exportAll(): Promise<void> {
     avatar,
     settings,
     answers,
-    items: svcState?.items ?? [],
-    pending: svcState?.pending ?? [],
-    timers: svcState?.timers ?? [],
-    expansions: svcState?.expansions ?? [],
-    dayLog: svcState?.dayLog ?? [],
+    chat,
+    jokeUsed,
+    items: freshState.items,
+    pending: freshState.pending,
+    timers: freshState.timers,
+    expansions: freshState.expansions,
+    dayLog: freshState.dayLog,
   };
   const json = JSON.stringify(payload, null, 2);
   try {
@@ -1672,16 +1873,29 @@ async function eraseAll(): Promise<void> {
   if (serviceOk) {
     try {
       await svc("POST", "/erase", {});
-    } catch {
-      // Continue with storage wipe even if helper is down.
+    } catch (error) {
+      await toast(
+        "error",
+        `Erase stopped: the local helper could not clear its Day Log (${error instanceof Error ? error.message : String(error)}). Nothing was erased by this attempt — check the helper in Settings → Extensions and try again.`
+      );
+      return;
     }
   }
+  let storageFailures = 0;
   for (const key of Object.values(KEYS)) {
     try {
       await host.storage.delete(key);
-    } catch {
-      // Continue.
+    } catch (error) {
+      const code = (error as { code?: string })?.code;
+      if (code !== "HOST_UNAVAILABLE") storageFailures++;
     }
+  }
+  if (storageFailures > 0) {
+    await toast(
+      "error",
+      `Erase incomplete: ${storageFailures} local store(s) could not be cleared. Your in-memory Mate state is kept so you can retry Erase All.`
+    );
+    return;
   }
   settings = null;
   persona = null;
@@ -1766,7 +1980,7 @@ function settingsSection(): HTMLElement {
       try {
         const seed = hashSeed(`${avatar.seed}|${Date.now()}`);
         const svg = await fetchAvatarSvg(avatar.style, seed);
-        avatar = { style: avatar.style, seed, svg };
+        avatar = { style: avatar.style, seed, svg, license: avatar.license };
         await saveJson(KEYS.avatar, avatar);
         renderPanel();
       } catch (error) {
@@ -1912,8 +2126,8 @@ function aboutSection(withExitNote: boolean): HTMLElement {
   );
   const links = h("div", { class: "cm-row" });
   links.append(
-    linkButton("Overlay surface request", UPSTREAM_OVERLAY_URL),
-    linkButton("Voice API request", UPSTREAM_VOICE_URL)
+    linkButton("Overlay surface tracking issue", UPSTREAM_OVERLAY_URL),
+    linkButton("Voice API tracking issue", UPSTREAM_VOICE_URL)
   );
   section.append(links);
   section.append(
@@ -1921,7 +2135,7 @@ function aboutSection(withExitNote: boolean): HTMLElement {
     h(
       "p",
       { class: "cm-muted" },
-      "Jokes: CleanComedy dataset (gorovuha/CleanComedy), CC BY 4.0 — filtered deterministic subset shipped in the package. Avatar: DiceBear styles per dicebear.com/licenses (adventurer style CC BY 4.0). Music: Nightwave Plaza stream, credit at plaza.one; stream is played at runtime, not redistributed."
+      "Jokes: CleanComedy dataset (gorovuha/CleanComedy), CC BY 4.0 — filtered deterministic subset shipped in the package. Avatar: DiceBear — lorelei, notionists, and open-peeps styles are CC0 1.0; adventurer style by Lisa Wischofsky (Figma), CC BY 4.0, attribution here and in NOTICE. Music: Nightwave Plaza stream, credit at plaza.one; stream is played at runtime, not redistributed."
     )
   );
   const creditLinks = h("div", { class: "cm-row" });
@@ -1955,6 +2169,16 @@ const PERSONA_SYSTEM = [
 let quizStep = -1;
 let quizDraft: QuizAnswers = {};
 let quizMode: "setup" | "retake" = "setup";
+let quizFinishing = false;
+
+function advanceQuiz(): void {
+  quizStep++;
+  if (quizStep >= QUIZ_QUESTIONS.length) {
+    void finishQuiz();
+  } else {
+    renderPanel();
+  }
+}
 
 async function generatePersonaDraft(
   draft: QuizAnswers
@@ -1987,10 +2211,19 @@ async function generatePersonaDraft(
 async function commitQuiz(nextPersona: Persona): Promise<void> {
   persona = nextPersona;
   answers = quizDraft;
+  const fresh = defaultsFromAnswers(quizDraft);
   if (quizMode === "setup") {
-    settings = defaultsFromAnswers(quizDraft);
+    settings = fresh;
   } else if (settings) {
-    settings = { ...settings, exited: false };
+    // Retake replaces Persona suggestions and sensory answers;
+    // reminder settings (categories, intervals, times) are kept.
+    settings = {
+      ...settings,
+      exited: false,
+      sensory: fresh.sensory,
+      voiceRequested: fresh.voiceRequested,
+      musicEnabled: fresh.musicEnabled,
+    };
   }
   await saveJson(KEYS.answers, answers);
   await saveJson(KEYS.persona, persona);
@@ -2011,6 +2244,8 @@ async function commitQuiz(nextPersona: Persona): Promise<void> {
 }
 
 async function finishQuiz(): Promise<void> {
+  if (quizFinishing) return;
+  quizFinishing = true;
   const root = appRoot();
   root.replaceChildren(
     h(
@@ -2031,43 +2266,64 @@ async function finishQuiz(): Promise<void> {
   if (note) card.append(h("p", { class: "cm-muted" }, note));
   card.append(h("h3", {}, "Pick an avatar style"));
   const row = h("div", { class: "cm-row" });
-  const previews = new Map<string, string>();
-  await Promise.allSettled(
-    AVATAR_STYLES.map(async (style) => {
-      try {
-        previews.set(style.id, await fetchAvatarSvg(style.id, seed));
-      } catch {
-        // Card falls back to an initial tile.
-      }
-    })
+  const previewSlot = h("div", { class: "cm-row" });
+  const pickStatus = h(
+    "p",
+    { class: "cm-muted" },
+    "Pick a style, then fetch that one avatar."
   );
+  let selectedStyle: (typeof AVATAR_STYLES)[number] | null = null;
+  let selectedSvg = "";
+  const useBtn = button(
+    "Use this avatar",
+    async () => {
+      if (!selectedStyle) return;
+      avatar = {
+        style: selectedStyle.id,
+        seed,
+        svg: selectedSvg,
+        license: selectedStyle.license,
+      };
+      quizFinishing = false;
+      await commitQuiz(draftPersona);
+    },
+    "cm-btn cm-btn-primary"
+  );
+  useBtn.disabled = true;
   for (const style of AVATAR_STYLES) {
     const btn = h("button", { class: "cm-avatar-card", type: "button" });
-    const svg = previews.get(style.id);
-    if (svg) {
-      const holder = h("div", {});
-      holder.innerHTML = sanitizeSvg(svg);
-      btn.append(holder);
-    } else {
-      btn.append(
-        h("div", { class: "cm-avatar-initial" }, draftPersona.name.slice(0, 1))
-      );
-    }
-    btn.append(h("div", {}, style.label));
+    btn.append(
+      h("div", { class: "cm-avatar-initial" }, draftPersona.name.slice(0, 1)),
+      h("div", {}, style.label),
+      h("div", { class: "cm-muted" }, style.license)
+    );
     btn.addEventListener("click", async () => {
-      avatar = { style: style.id, seed, svg: svg ?? "" };
-      if (!avatar.svg) {
-        try {
-          avatar.svg = await fetchAvatarSvg(style.id, seed);
-        } catch {
-          avatar.svg = "";
-        }
+      selectedStyle = style;
+      document
+        .querySelectorAll(".cm-avatar-card-selected")
+        .forEach((el) => el.classList.remove("cm-avatar-card-selected"));
+      btn.classList.add("cm-avatar-card-selected");
+      pickStatus.textContent = `Fetching ${style.label}…`;
+      previewSlot.replaceChildren();
+      try {
+        selectedSvg = await fetchAvatarSvg(style.id, seed);
+        const holder = h("div", { class: "cm-avatar-wrap" });
+        const circle = h("div", { class: "cm-avatar-circle" });
+        circle.innerHTML = sanitizeSvg(selectedSvg);
+        holder.append(circle);
+        previewSlot.append(holder);
+        pickStatus.textContent =
+          "This is your avatar. Use it, or pick another style.";
+      } catch {
+        selectedSvg = "";
+        pickStatus.textContent =
+          "DiceBear unreachable right now — you can still continue with a placeholder tile, or go Back and try again.";
       }
-      await commitQuiz(draftPersona);
+      useBtn.disabled = false;
     });
     row.append(btn);
   }
-  card.append(row);
+  card.append(row, previewSlot, pickStatus, useBtn);
   card.append(
     h(
       "p",
@@ -2075,6 +2331,7 @@ async function finishQuiz(): Promise<void> {
       "Generated once with the DiceBear HTTP API from a stable seed, then cached locally. License per style is recorded in NOTICE and your export."
     ),
     button("Back to quiz", () => {
+      quizFinishing = false;
       quizStep = QUIZ_QUESTIONS.length - 1;
       renderPanel();
     })
@@ -2110,10 +2367,17 @@ function quizSection(): HTMLElement {
   }
   const question: QuizQuestion | undefined = QUIZ_QUESTIONS[quizStep];
   if (!question) {
-    void finishQuiz();
+    section.append(h("p", {}, "Mate is thinking about your answers…"));
     return section;
   }
-  const progress = h("div", { class: "cm-progress" });
+  const progress = h("div", {
+    class: "cm-progress",
+    role: "progressbar",
+    "aria-valuemin": "0",
+    "aria-valuemax": String(QUIZ_QUESTIONS.length),
+    "aria-valuenow": String(Math.min(quizStep + 1, QUIZ_QUESTIONS.length)),
+    "aria-label": "Quiz progress",
+  });
   progress.append(
     h("div", {
       class: "cm-progress-bar",
@@ -2137,8 +2401,7 @@ function quizSection(): HTMLElement {
         opt.label,
         () => {
           quizDraft[question.id] = opt.value;
-          quizStep++;
-          renderPanel();
+          advanceQuiz();
         },
         `cm-choice${selected ? " cm-choice-selected" : ""}`
       );
@@ -2181,8 +2444,7 @@ function quizSection(): HTMLElement {
       button(
         "Next",
         () => {
-          quizStep++;
-          renderPanel();
+          advanceQuiz();
         },
         "cm-btn cm-btn-primary"
       )
@@ -2201,8 +2463,7 @@ function quizSection(): HTMLElement {
     nav.append(
       button("Skip medication cues", () => {
         quizDraft[question.id] = ["none"];
-        quizStep++;
-        renderPanel();
+        advanceQuiz();
       })
     );
   }
@@ -2251,7 +2512,7 @@ async function openMatePopover(anchor: HTMLElement): Promise<void> {
   const rect = anchor.getBoundingClientRect();
   try {
     await host.openPopover({
-      id: "mate-pop",
+      id: `mate-pop-${Date.now()}`,
       anchor: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
       width: 340,
       height: 320,
@@ -2268,7 +2529,26 @@ async function openMatePopover(anchor: HTMLElement): Promise<void> {
 function renderStatus(): void {
   const root = appRoot();
   root.replaceChildren();
-  if (!settings || !persona || settings.exited) {
+  if (settings && persona && settings.exited) {
+    const card = h("div", { class: "cm-status-card" });
+    card.append(
+      h(
+        "div",
+        {},
+        h("strong", {}, "Chamber Mate"),
+        h(
+          "div",
+          { class: "cm-muted" },
+          "Resting — open the panel to bring Mate back."
+        )
+      ),
+      button("Open Mate", () => host.openSurface("plugin:chamber-mate"))
+    );
+    root.append(card);
+    void host.setHeight(90).catch(() => undefined);
+    return;
+  }
+  if (!settings || !persona) {
     const card = h("div", { class: "cm-status-card" });
     card.append(
       avatarWrap(true),
@@ -2296,7 +2576,7 @@ function renderStatus(): void {
   col.append(
     h("strong", {}, persona.name),
     h("div", { class: "cm-muted" }, cueStatusText(currentCue)),
-    h("div", { "data-pending-slot": "" })
+    h("div", { "data-pending-slot": "", "aria-live": "polite" })
   );
   const actions = h("div", { class: "cm-row" });
   actions.append(
@@ -2321,15 +2601,26 @@ function renderPopover(): void {
     h("strong", {}, persona?.name ?? "Chamber Mate"),
     button("Close", () => host.close(), "cm-btn cm-btn-small")
   );
-  card.append(head, h("div", { "data-pending-slot": "" }));
+  card.append(
+    head,
+    h("div", { "data-pending-slot": "", "aria-live": "polite" })
+  );
   root.append(card);
   renderPendingSlots();
+  void host.setHeight(320).catch(() => undefined);
 }
 
 async function boot(): Promise<void> {
-  settings = (await loadJson<MateSettings>(KEYS.settings)) ?? null;
+  const rawSettings = await loadJson<unknown>(KEYS.settings);
+  const validatedSettings = rawSettings ? validateSettings(rawSettings) : null;
+  settings = validatedSettings?.ok ? validatedSettings.settings : null;
   persona = (await loadJson<Persona>(KEYS.persona)) ?? null;
   avatar = (await loadJson<AvatarState>(KEYS.avatar)) ?? null;
+  if (avatar && !avatar.license) {
+    avatar.license =
+      AVATAR_STYLES.find((s) => s.id === avatar!.style)?.license ??
+      "DiceBear style terms apply";
+  }
   answers = (await loadJson<QuizAnswers>(KEYS.answers)) ?? {};
   chat = (await loadJson<{ role: string; text: string }[]>(KEYS.chat)) ?? [];
   jokeUsed = (await loadJson<string[]>(KEYS.jokeUsed)) ?? [];
@@ -2338,6 +2629,7 @@ async function boot(): Promise<void> {
     document.body.dataset.popup = settings.sensory.popupIntensity;
   }
   await refreshServiceState();
+  await executeNewExpansions();
   if (surface === "status") renderStatus();
   else if (surface === "popover") renderPopover();
   else renderPanel();
@@ -2377,11 +2669,27 @@ setTimeout(() => {
 
 host.onServiceEvent((event) => {
   if (event.topic !== "mate:pending") return;
-  void refreshServiceState().then(() => {
+  void refreshServiceState().then(async () => {
+    await executeNewExpansions();
     popExpanded = true;
     schedulePopCollapse();
-    if (surface === "panel") renderPanel();
-    else if (surface === "status") renderStatus();
+    const active = document.activeElement;
+    const typing =
+      active instanceof HTMLElement &&
+      (active.tagName === "INPUT" ||
+        active.tagName === "TEXTAREA" ||
+        active.tagName === "SELECT" ||
+        active.isContentEditable);
+    if (surface === "panel") {
+      if (typing) {
+        // Preserve in-progress input; pending pops still update and
+        // the user can refresh by acting. Full lists catch up on
+        // the next interaction-driven render.
+        renderPendingSlots();
+      } else {
+        renderPanel();
+      }
+    } else if (surface === "status") renderStatus();
     else if (surface === "popover") renderPopover();
     renderPendingSlots();
   });

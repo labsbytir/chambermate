@@ -4,7 +4,8 @@
   --cm-text: #292524;
   --cm-muted: #78716c;
   --cm-border: #e7e5e4;
-  --cm-accent: #d97706;
+  --cm-accent: #9a3412;
+  --cm-accent-text: #ffffff;
   --cm-accent-soft: #fef3c7;
   --cm-good: #15803d;
   --cm-danger: #b91c1c;
@@ -18,7 +19,13 @@ body[data-theme="dark"] {
   --cm-muted: #a8a29e;
   --cm-border: #44403c;
   --cm-accent: #f59e0b;
+  --cm-accent-text: #451a03;
   --cm-accent-soft: #451a03;
+}
+
+:focus-visible {
+  outline: 3px solid var(--cm-accent);
+  outline-offset: 2px;
 }
 
 * {
@@ -29,7 +36,11 @@ body {
   margin: 0;
   background: var(--cm-bg);
   color: var(--cm-text);
-  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-family:
+    system-ui,
+    -apple-system,
+    "Segoe UI",
+    sans-serif;
   font-size: 15px;
   line-height: 1.45;
 }
@@ -94,7 +105,7 @@ body {
 .cm-btn-primary {
   background: var(--cm-accent);
   border-color: var(--cm-accent);
-  color: #fff;
+  color: var(--cm-accent-text);
   font-weight: 600;
 }
 
@@ -170,7 +181,7 @@ body {
 .cm-chip-selected {
   background: var(--cm-accent);
   border-color: var(--cm-accent);
-  color: #fff;
+  color: var(--cm-accent-text);
   font-weight: 600;
 }
 
@@ -277,7 +288,7 @@ body[data-popup="pop"] .cm-pop {
 .cm-badge {
   display: inline-block;
   background: var(--cm-accent);
-  color: #fff;
+  color: var(--cm-accent-text);
   border-radius: 999px;
   min-width: 22px;
   text-align: center;
@@ -321,7 +332,7 @@ body[data-popup="pop"] .cm-pop {
 .cm-msg-user {
   align-self: flex-end;
   background: var(--cm-accent);
-  color: #fff;
+  color: var(--cm-accent-text);
 }
 
 .cm-msg-assistant {

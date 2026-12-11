@@ -3009,22 +3009,25 @@ ${GUEST_UI_LOOK_CSS}`;
     {
       id: "lorelei",
       label: "Lorelei \u2014 warm illustrated guide",
-      license: "DiceBear style terms apply",
+      license: "CC0 1.0 \u2014 DiceBear lorelei style, no attribution required",
     },
     {
       id: "notionists",
       label: "Notionists \u2014 calm minimal figure",
-      license: "DiceBear style terms apply",
+      license:
+        "CC0 1.0 \u2014 DiceBear notionists style, no attribution required",
     },
     {
       id: "open-peeps",
       label: "Open Peeps \u2014 friendly flat figure",
-      license: "DiceBear style terms apply",
+      license:
+        "CC0 1.0 \u2014 DiceBear open-peeps style, no attribution required",
     },
     {
       id: "adventurer",
       label: "Adventurer \u2014 playful guide",
-      license: "CC BY 4.0 \u2014 attribution in NOTICE",
+      license:
+        "CC BY 4.0 \u2014 adventurer style by Lisa Wischofsky (Figma), attribution in NOTICE",
     },
   ];
   var EXPANSION_ACTIONS = [
@@ -3381,6 +3384,84 @@ ${GUEST_UI_LOOK_CSS}`;
   function coinFlip(a, b, rand = Math.random) {
     return rand() < 0.5 ? a : b;
   }
+  var CATEGORY_IDS = [
+    "water",
+    "food",
+    "hygiene",
+    "biobreak",
+    "posture",
+    "transitions",
+    "timers",
+    "messages",
+    "medication",
+    "stuckTools",
+    "capture",
+    "dayend",
+  ];
+  function finiteInRange(value, min, max) {
+    return typeof value === "number" &&
+      Number.isFinite(value) &&
+      value >= min &&
+      value <= max
+      ? value
+      : null;
+  }
+  function minuteList(value) {
+    if (!Array.isArray(value)) return [];
+    return value
+      .filter((v2) => finiteInRange(v2, 0, 1439) !== null)
+      .sort((a, b) => a - b);
+  }
+  function validateSettings(input) {
+    if (!input || typeof input !== "object" || Array.isArray(input)) {
+      return { ok: false, reasons: ["settings must be an object"] };
+    }
+    const o = input;
+    const rawCategories =
+      o["categories"] && typeof o["categories"] === "object"
+        ? o["categories"]
+        : {};
+    const categories = Object.fromEntries(
+      CATEGORY_IDS.map((id) => [id, rawCategories[id] === true])
+    );
+    const rawIntervals =
+      o["intervals"] && typeof o["intervals"] === "object"
+        ? o["intervals"]
+        : {};
+    const intervalOr = (key, fallback) =>
+      finiteInRange(rawIntervals[key], 5, 1440) ?? fallback;
+    const rawSensory =
+      o["sensory"] && typeof o["sensory"] === "object" ? o["sensory"] : {};
+    const animation =
+      rawSensory["animation"] === "full" || rawSensory["animation"] === "off"
+        ? rawSensory["animation"]
+        : "gentle";
+    const activeStartMin = finiteInRange(o["activeStartMin"], 0, 1439) ?? 540;
+    const settings2 = {
+      version: 1,
+      exited: o["exited"] === true,
+      activeStartMin,
+      activeEndMin: finiteInRange(o["activeEndMin"], 0, 1439) ?? 1320,
+      recapTimeMin: finiteInRange(o["recapTimeMin"], 0, 1439) ?? 1290,
+      categories,
+      intervals: {
+        focus: intervalOr("focus", 50),
+        posture: intervalOr("posture", 50),
+        water: intervalOr("water", 120),
+        biobreak: intervalOr("biobreak", 120),
+      },
+      mealTimesMin: minuteList(o["mealTimesMin"]),
+      medicationTimesMin: minuteList(o["medicationTimesMin"]),
+      sensory: {
+        animation,
+        popupIntensity: rawSensory["popupIntensity"] === "pop" ? "pop" : "fade",
+      },
+      voiceRequested: o["voiceRequested"] === true,
+      musicEnabled: o["musicEnabled"] !== false,
+      musicVolume: finiteInRange(o["musicVolume"], 0, 1) ?? 0.7,
+    };
+    return { ok: true, settings: settings2 };
+  }
 
   // src/panel/cues.ts
   var SVG_OPEN =
@@ -3458,12 +3539,75 @@ ${GUEST_UI_LOOK_CSS}`;
         return "";
     }
   }
+  var ALLOWED_TAGS = /* @__PURE__ */ new Set([
+    "svg",
+    "g",
+    "defs",
+    "path",
+    "circle",
+    "ellipse",
+    "rect",
+    "line",
+    "polyline",
+    "polygon",
+    "text",
+    "tspan",
+    "title",
+    "desc",
+    "linearGradient",
+    "radialGradient",
+    "stop",
+    "clipPath",
+    "mask",
+    "pattern",
+    "use",
+  ]);
   function sanitizeSvg(svg) {
-    return svg
-      .replace(/<script[\s\S]*?<\/script>/gi, "")
-      .replace(/\son\w+\s*=\s*"[^"]*"/gi, "")
-      .replace(/\son\w+\s*=\s*'[^']*'/gi, "")
-      .replace(/href\s*=\s*"javascript:[^"]*"/gi, 'href="#"');
+    if (
+      typeof DOMParser === "undefined" ||
+      typeof XMLSerializer === "undefined"
+    ) {
+      return "";
+    }
+    let doc;
+    try {
+      doc = new DOMParser().parseFromString(svg, "image/svg+xml");
+    } catch {
+      return "";
+    }
+    if (doc.querySelector("parsererror")) return "";
+    const root = doc.documentElement;
+    if (!root || root.tagName.toLowerCase() !== "svg") return "";
+    const walk = (node) => {
+      for (const child of [...node.children]) {
+        const tag = child.tagName.toLowerCase();
+        if (!ALLOWED_TAGS.has(tag)) {
+          child.remove();
+          continue;
+        }
+        for (const attr of [...child.attributes]) {
+          const name = attr.name.toLowerCase();
+          const value = attr.value.trim();
+          if (
+            name.startsWith("on") ||
+            name === "style" ||
+            name === "src" ||
+            ((name === "href" || name === "xlink:href") &&
+              !value.startsWith("#"))
+          ) {
+            child.removeAttribute(attr.name);
+          }
+        }
+        walk(child);
+      }
+    };
+    walk(root);
+    for (const attr of [...root.attributes]) {
+      const name = attr.name.toLowerCase();
+      if (name.startsWith("on") || name === "style")
+        root.removeAttribute(attr.name);
+    }
+    return new XMLSerializer().serializeToString(root);
   }
 
   // src/panel/jokes.json
@@ -7817,6 +7961,7 @@ ${GUEST_UI_LOOK_CSS}`;
     chat: "mate.chat.v1",
     jokeUsed: "mate.jokes.v1",
   };
+  var warnedStoreWarning = false;
   var host = connectHost();
   var surface = "panel";
   var booted = false;
@@ -7859,7 +8004,14 @@ ${GUEST_UI_LOOK_CSS}`;
   function button2(label, onClick, className = "cm-btn") {
     const btn = h("button", { class: className, type: "button" }, label);
     btn.addEventListener("click", () => {
-      void onClick();
+      void Promise.resolve()
+        .then(onClick)
+        .catch((error) => {
+          void toast(
+            "error",
+            `Something went wrong: ${error instanceof Error ? error.message : String(error)}`
+          );
+        });
     });
     return btn;
   }
@@ -7904,8 +8056,19 @@ ${GUEST_UI_LOOK_CSS}`;
       const loaded = await svc("GET", "/state");
       svcState = loaded.state;
       serviceOk = true;
-      if (!loaded.settings && settings) {
-        await svc("POST", "/settings", { settings });
+      if (loaded.warning && !warnedStoreWarning) {
+        warnedStoreWarning = true;
+        await toast("error", `Chamber Mate service: ${loaded.warning}`);
+      }
+      if (
+        settings &&
+        JSON.stringify(loaded.settings) !== JSON.stringify(settings)
+      ) {
+        try {
+          svcState = await svc("POST", "/settings", { settings });
+        } catch {
+          serviceOk = false;
+        }
       }
     } catch {
       serviceOk = false;
@@ -7923,15 +8086,14 @@ ${GUEST_UI_LOOK_CSS}`;
     document.body.dataset.anim = next.sensory.animation;
     document.body.dataset.popup = next.sensory.popupIntensity;
     await saveJson(KEYS.settings, next);
-    if (serviceOk) {
-      try {
-        const state = await svc("POST", "/settings", {
-          settings: next,
-        });
-        svcState = state;
-      } catch {
-        serviceOk = false;
-      }
+    try {
+      const state = await svc("POST", "/settings", {
+        settings: next,
+      });
+      svcState = state;
+      serviceOk = true;
+    } catch {
+      serviceOk = false;
     }
   }
   function idleCue() {
@@ -7982,6 +8144,10 @@ ${GUEST_UI_LOOK_CSS}`;
   function avatarWrap(small = false) {
     const wrap = h("div", {
       class: `cm-avatar-wrap${small ? " cm-avatar-small" : ""}`,
+      role: "img",
+      "aria-label": persona
+        ? `${persona.name}, your Chamber Mate guide`
+        : "Chamber Mate",
     });
     const circle = h("div", { class: "cm-avatar-circle" });
     if (avatar?.svg) {
@@ -8002,6 +8168,33 @@ ${GUEST_UI_LOOK_CSS}`;
     layer.innerHTML = cueSvg(currentCue);
     wrap.append(circle, layer);
     return wrap;
+  }
+  var executedExpansions = /* @__PURE__ */ new Set();
+  async function executeExpansionEntry(entry) {
+    if (executedExpansions.has(entry.id)) return;
+    executedExpansions.add(entry.id);
+    for (const action of entry.actions ?? []) {
+      if (action === "tell-joke") {
+        await tellJoke();
+      } else if (action === "play-music") {
+        if (settings?.musicEnabled && !musicPlaying) await toggleMusic();
+      } else if (action === "stop-music") {
+        if (musicPlaying) await toggleMusic();
+      } else if (action === "set-cue") {
+        setCue(entry.cue, 6e3);
+      }
+    }
+  }
+  async function executeNewExpansions() {
+    for (const entry of svcState?.pending ?? []) {
+      if (entry.kind === "expansion") {
+        await executeExpansionEntry(entry);
+      }
+    }
+    const live = new Set((svcState?.pending ?? []).map((p) => p.id));
+    for (const id of [...executedExpansions]) {
+      if (!live.has(id)) executedExpansions.delete(id);
+    }
   }
   async function actPending(entry, action, snoozeOption) {
     if (!serviceOk) {
@@ -8025,7 +8218,10 @@ ${GUEST_UI_LOOK_CSS}`;
       return;
     }
     await syncBadge();
+    executedExpansions.delete(entry.id);
     if (action === "done") setCue("celebrate");
+    popExpanded = false;
+    if (popTimer) clearTimeout(popTimer);
     renderPendingSlots();
     if (surface === "panel") renderPanelDynamic();
   }
@@ -8107,6 +8303,24 @@ ${GUEST_UI_LOOK_CSS}`;
       return;
     }
     const pop = h("div", { class: "cm-pop" });
+    pop.addEventListener("mouseenter", () => {
+      popHold = true;
+      if (popTimer) clearTimeout(popTimer);
+    });
+    pop.addEventListener("mouseleave", () => {
+      popHold = false;
+      if (!pop.contains(document.activeElement)) schedulePopCollapse();
+    });
+    pop.addEventListener("focusin", () => {
+      popHold = true;
+      if (popTimer) clearTimeout(popTimer);
+    });
+    pop.addEventListener("focusout", (event) => {
+      const next = event.relatedTarget;
+      if (next && pop.contains(next)) return;
+      popHold = false;
+      schedulePopCollapse();
+    });
     pop.append(
       h(
         "strong",
@@ -8119,9 +8333,12 @@ ${GUEST_UI_LOOK_CSS}`;
     }
     container.append(pop);
   }
+  var popHold = false;
   function schedulePopCollapse() {
     if (popTimer) clearTimeout(popTimer);
+    if (popHold) return;
     popTimer = setTimeout(() => {
+      if (popHold) return;
       popExpanded = false;
       renderPendingSlots();
     }, 1e4);
@@ -8131,13 +8348,32 @@ ${GUEST_UI_LOOK_CSS}`;
       renderPendingInto(slot);
     });
   }
+  function syncMusicUi() {
+    document.querySelectorAll("[data-music-toggle]").forEach((el2) => {
+      el2.textContent = musicPlaying ? "Stop Plaza" : "Play Plaza lofi";
+    });
+  }
   function ensureAudio() {
     if (!audioEl) {
       audioEl = document.createElement("audio");
-      audioEl.crossOrigin = "anonymous";
       audioEl.src = PLAZA_MP3;
       audioEl.preload = "none";
       audioEl.volume = settings?.musicVolume ?? 0.7;
+      audioEl.addEventListener("ended", () => {
+        musicPlaying = false;
+        syncMusicUi();
+      });
+      audioEl.addEventListener("error", () => {
+        const wasPlaying = musicPlaying;
+        musicPlaying = false;
+        syncMusicUi();
+        if (wasPlaying) {
+          void toast(
+            "error",
+            "Plaza stream stopped (network or host playback limit)."
+          );
+        }
+      });
     }
     return audioEl;
   }
@@ -8160,9 +8396,7 @@ ${GUEST_UI_LOOK_CSS}`;
         return;
       }
     }
-    document.querySelectorAll("[data-music-toggle]").forEach((el2) => {
-      el2.textContent = musicPlaying ? "Stop Plaza" : "Play Plaza lofi";
-    });
+    syncMusicUi();
   }
   async function tellJoke(target) {
     const picked = nextJoke(JOKES, jokeUsed);
@@ -8205,7 +8439,13 @@ ${GUEST_UI_LOOK_CSS}`;
       const result = await host.generate({
         system: [
           `You are ${persona?.name ?? "Chamber Mate"}, a ${persona?.tone ?? "gentle"} ${persona?.archetype ?? "guide"} companion for a person who identifies with autism and ADHD.`,
-          "Write today's Recap, max 220 words. Structure: a short warm opening; a bullet list of DONE things first, from the events; one gentle line naming anything still Pending without shame; one tiny optional step for tomorrow.",
+          "Write today's Recap, max 220 words. Structure: a short warm opening; a bullet list of DONE things first, from the events; one gentle line naming anything still Pending without shame; one tiny optional step for tomorrow." +
+            (settings?.categories.messages
+              ? " Include one gentle line prompting a check for messages read earlier but not yet replied to."
+              : "") +
+            (settings?.categories.dayend
+              ? " End with a one-line desk-sweep prompt (cups and plates off the desk) under a Wrap-up heading."
+              : ""),
           "Zero guilt. Celebrate small wins. No medical advice, diagnoses, or health claims. Never mention being a model. If there are no events, say the day is still being written and celebrate showing up.",
         ].join(" "),
         prompt: `Persona: ${persona?.narrative ?? ""}
@@ -8304,7 +8544,11 @@ Write the Recap now.`,
     textCol.append(
       h("h2", {}, persona.name),
       h("p", { class: "cm-muted" }, persona.narrative),
-      h("p", { id: "cm-cue-status" }, cueStatusText(currentCue))
+      h(
+        "p",
+        { id: "cm-cue-status", "aria-live": "polite" },
+        cueStatusText(currentCue)
+      )
     );
     head.append(avatarWrap(), textCol);
     section.append(head);
@@ -8317,7 +8561,10 @@ Write the Recap now.`,
         )
       );
     }
-    const pendingSlot = h("div", { "data-pending-slot": "" });
+    const pendingSlot = h("div", {
+      "data-pending-slot": "",
+      "aria-live": "polite",
+    });
     section.append(pendingSlot);
     const tools = h("div", {});
     tools.append(h("h3", {}, "Quick tools"));
@@ -8326,6 +8573,7 @@ Write the Recap now.`,
       const dumpInput = h("input", {
         class: "cm-input",
         placeholder: "Brain dump: park a thought\u2026",
+        "aria-label": "Brain dump",
         maxlength: "500",
       });
       dumpRow.append(
@@ -8350,6 +8598,7 @@ Write the Recap now.`,
       const goalInput = h("input", {
         class: "cm-input",
         placeholder: "Pinned goal above Mate\u2026",
+        "aria-label": "Pinned goal",
         maxlength: "200",
       });
       goalRow.append(
@@ -8376,6 +8625,7 @@ Write the Recap now.`,
         const stepInput = h("input", {
           class: "cm-input",
           placeholder: "What is the tiniest 2-minute step?",
+          "aria-label": "Your tiniest 2-minute step",
           maxlength: "200",
         });
         const row = h("div", { class: "cm-row" });
@@ -8419,11 +8669,13 @@ Write the Recap now.`,
       const coinA = h("input", {
         class: "cm-input",
         placeholder: "Option A",
+        "aria-label": "Coin flip option A",
         maxlength: "60",
       });
       const coinB = h("input", {
         class: "cm-input",
         placeholder: "Option B",
+        "aria-label": "Coin flip option B",
         maxlength: "60",
       });
       const coinOut = h("span", { "aria-live": "polite" }, "");
@@ -8689,6 +8941,7 @@ Write the Recap now.`,
     const labelInput = h("input", {
       class: "cm-input",
       placeholder: "Label, e.g. Laundry in washer",
+      "aria-label": "Timer label",
       maxlength: "200",
     });
     const minutesInput = h("input", {
@@ -8794,7 +9047,17 @@ Write the Recap now.`,
       );
       form.append(row);
     }
-    section.append(form);
+    if (settings.categories.timers) {
+      section.append(form);
+    } else {
+      section.append(
+        h(
+          "p",
+          { class: "cm-muted" },
+          "Chore timers are off in the toggles above. Enable Chore timers to start appliance and laundry timers."
+        )
+      );
+    }
     return section;
   }
   function rememberedSection() {
@@ -8812,6 +9075,7 @@ Write the Recap now.`,
     const input = h("input", {
       class: "cm-input",
       placeholder: "Remember to\u2026",
+      "aria-label": "New remembered item",
       maxlength: "500",
     });
     addRow.append(
@@ -8974,10 +9238,21 @@ Write the Recap now.`,
     const traits = persona
       ? `You are ${persona.name}, a ${persona.tone} ${persona.archetype} with a ${persona.personality} personality and ${persona.formality} formality. ${persona.narrative}`
       : "You are Chamber Mate, a friendly guide.";
-    const active2 = (svcState?.expansions ?? [])
-      .filter((e) => e.enabled)
-      .map((e) => `- ${e.name}: ${e.message}`)
-      .join("\n");
+    const enabledExps = (svcState?.expansions ?? []).filter((e) => e.enabled);
+    const activeLines = [];
+    let activeChars = 0;
+    for (const e of enabledExps) {
+      const line = `- ${e.name}: ${e.message}`;
+      if (activeChars + line.length > 2e3) break;
+      activeLines.push(line);
+      activeChars += line.length + 1;
+    }
+    if (activeLines.length < enabledExps.length) {
+      activeLines.push(
+        `- \u2026and ${enabledExps.length - activeLines.length} more (see panel)`
+      );
+    }
+    const active2 = activeLines.join("\n");
     return [
       traits,
       "Rules: zero guilt; celebrate small wins; no medical advice, diagnoses, or health claims; keep replies short (2-4 sentences) unless asked for detail.",
@@ -9044,7 +9319,10 @@ ${active2}`
           pendingProposal = null;
           await refreshServiceState();
           renderPanel();
-          await toast("success", "Expansion approved and active.");
+          await toast(
+            "success",
+            "Expansion approved. It fires on its trigger, or use Run in Mate Chat."
+          );
         },
         "cm-btn cm-btn-primary"
       ),
@@ -9069,7 +9347,13 @@ ${active2}`
         "Talk with Mate through your selected Small Model. Try: \u201Cremember to reply to Sam\u201D, \u201Ctell me a joke\u201D, or \u201Cflip a coin between writing and emailing\u201D."
       )
     );
-    const log = h("div", { class: "cm-chat-log", id: "cm-chat-log" });
+    const log = h("div", {
+      class: "cm-chat-log",
+      id: "cm-chat-log",
+      role: "log",
+      "aria-live": "polite",
+      "aria-label": "Mate Chat history",
+    });
     for (const msg of chat) {
       appendChatNode(log, msg.role, msg.text);
     }
@@ -9122,6 +9406,18 @@ ${active2}`
           h("span", {}, `${exp.name} (${trig}) \u2014 ${exp.message}`),
           toggle,
           button2(
+            "Run",
+            async () => {
+              if (!serviceOk) return;
+              svcState = await svc("POST", "/expansions/run", {
+                id: exp.id,
+              });
+              await executeNewExpansions();
+              renderPanel();
+            },
+            "cm-btn cm-btn-small"
+          ),
+          button2(
             "Delete",
             async () => {
               await svc("POST", "/expansions/action", {
@@ -9144,6 +9440,14 @@ ${active2}`
     chat.push({ role: "user", text });
     appendChatNode(log, "user", text);
     const rememberText = parseRememberIntent(text);
+    if (rememberText && !serviceOk) {
+      const reply =
+        "I could not park that yet: the local helper is unavailable, so nothing was remembered. Approve the Chamber Mate service in Settings \u2192 Extensions, then say it again.";
+      chat.push({ role: "assistant", text: reply });
+      appendChatNode(log, "assistant", reply);
+      await saveChat();
+      return;
+    }
     if (rememberText && serviceOk) {
       await svc("POST", "/items", { text: rememberText, quick: false });
       await refreshServiceState();
@@ -9291,11 +9595,38 @@ ${active2}`
   }
   async function fetchAvatarSvg(style, seed) {
     const url = `https://api.dicebear.com/11.x/${style}/svg?seed=${encodeURIComponent(seed)}`;
-    const response = await fetch(url);
+    const signal =
+      typeof AbortSignal !== "undefined" && "timeout" in AbortSignal
+        ? AbortSignal.timeout(8e3)
+        : void 0;
+    const response = await fetch(url, { signal });
     if (!response.ok) throw new Error(`DiceBear answered ${response.status}`);
-    return response.text();
+    const declared = Number(response.headers.get("content-length") ?? 0);
+    if (declared > 512e3) throw new Error("DiceBear avatar too large");
+    const text = await response.text();
+    if (text.length > 512e3) throw new Error("DiceBear avatar too large");
+    return text;
   }
   async function exportAll() {
+    await refreshServiceState();
+    if (!serviceOk) {
+      await toast(
+        "error",
+        "Export needs the local helper for the full Day Log. Approve the Chamber Mate service in Settings \u2192 Extensions, then export again. Nothing was exported."
+      );
+      return;
+    }
+    let freshState;
+    try {
+      const exported = await svc("GET", "/export");
+      freshState = exported.state;
+    } catch (error) {
+      await toast(
+        "error",
+        `Export failed while reading the full Day Log: ${error instanceof Error ? error.message : String(error)}`
+      );
+      return;
+    }
     const payload = {
       exportedAt: /* @__PURE__ */ new Date().toISOString(),
       version: 1,
@@ -9303,11 +9634,13 @@ ${active2}`
       avatar,
       settings,
       answers,
-      items: svcState?.items ?? [],
-      pending: svcState?.pending ?? [],
-      timers: svcState?.timers ?? [],
-      expansions: svcState?.expansions ?? [],
-      dayLog: svcState?.dayLog ?? [],
+      chat,
+      jokeUsed,
+      items: freshState.items,
+      pending: freshState.pending,
+      timers: freshState.timers,
+      expansions: freshState.expansions,
+      dayLog: freshState.dayLog,
     };
     const json = JSON.stringify(payload, null, 2);
     try {
@@ -9339,12 +9672,29 @@ ${active2}`
     if (serviceOk) {
       try {
         await svc("POST", "/erase", {});
-      } catch {}
+      } catch (error) {
+        await toast(
+          "error",
+          `Erase stopped: the local helper could not clear its Day Log (${error instanceof Error ? error.message : String(error)}). Nothing was erased by this attempt \u2014 check the helper in Settings \u2192 Extensions and try again.`
+        );
+        return;
+      }
     }
+    let storageFailures = 0;
     for (const key of Object.values(KEYS)) {
       try {
         await host.storage.delete(key);
-      } catch {}
+      } catch (error) {
+        const code = error?.code;
+        if (code !== "HOST_UNAVAILABLE") storageFailures++;
+      }
+    }
+    if (storageFailures > 0) {
+      await toast(
+        "error",
+        `Erase incomplete: ${storageFailures} local store(s) could not be cleared. Your in-memory Mate state is kept so you can retry Erase All.`
+      );
+      return;
     }
     settings = null;
     persona = null;
@@ -9427,7 +9777,7 @@ ${active2}`
         try {
           const seed = hashSeed(`${avatar.seed}|${Date.now()}`);
           const svg = await fetchAvatarSvg(avatar.style, seed);
-          avatar = { style: avatar.style, seed, svg };
+          avatar = { style: avatar.style, seed, svg, license: avatar.license };
           await saveJson(KEYS.avatar, avatar);
           renderPanel();
         } catch (error) {
@@ -9572,8 +9922,8 @@ ${active2}`
     );
     const links = h("div", { class: "cm-row" });
     links.append(
-      linkButton("Overlay surface request", UPSTREAM_OVERLAY_URL),
-      linkButton("Voice API request", UPSTREAM_VOICE_URL)
+      linkButton("Overlay surface tracking issue", UPSTREAM_OVERLAY_URL),
+      linkButton("Voice API tracking issue", UPSTREAM_VOICE_URL)
     );
     section.append(links);
     section.append(
@@ -9581,7 +9931,7 @@ ${active2}`
       h(
         "p",
         { class: "cm-muted" },
-        "Jokes: CleanComedy dataset (gorovuha/CleanComedy), CC BY 4.0 \u2014 filtered deterministic subset shipped in the package. Avatar: DiceBear styles per dicebear.com/licenses (adventurer style CC BY 4.0). Music: Nightwave Plaza stream, credit at plaza.one; stream is played at runtime, not redistributed."
+        "Jokes: CleanComedy dataset (gorovuha/CleanComedy), CC BY 4.0 \u2014 filtered deterministic subset shipped in the package. Avatar: DiceBear \u2014 lorelei, notionists, and open-peeps styles are CC0 1.0; adventurer style by Lisa Wischofsky (Figma), CC BY 4.0, attribution here and in NOTICE. Music: Nightwave Plaza stream, credit at plaza.one; stream is played at runtime, not redistributed."
       )
     );
     const creditLinks = h("div", { class: "cm-row" });
@@ -9613,6 +9963,15 @@ ${active2}`
   var quizStep = -1;
   var quizDraft = {};
   var quizMode = "setup";
+  var quizFinishing = false;
+  function advanceQuiz() {
+    quizStep++;
+    if (quizStep >= QUIZ_QUESTIONS.length) {
+      void finishQuiz();
+    } else {
+      renderPanel();
+    }
+  }
   async function generatePersonaDraft(draft) {
     try {
       const first = await host.generate({
@@ -9641,10 +10000,17 @@ Previous: ${(first.text ?? "").slice(0, 1500)}`,
   async function commitQuiz(nextPersona) {
     persona = nextPersona;
     answers = quizDraft;
+    const fresh = defaultsFromAnswers(quizDraft);
     if (quizMode === "setup") {
-      settings = defaultsFromAnswers(quizDraft);
+      settings = fresh;
     } else if (settings) {
-      settings = { ...settings, exited: false };
+      settings = {
+        ...settings,
+        exited: false,
+        sensory: fresh.sensory,
+        voiceRequested: fresh.voiceRequested,
+        musicEnabled: fresh.musicEnabled,
+      };
     }
     await saveJson(KEYS.answers, answers);
     await saveJson(KEYS.persona, persona);
@@ -9664,6 +10030,8 @@ Previous: ${(first.text ?? "").slice(0, 1500)}`,
     await toast("success", `${persona.name} is ready. Mate is in Home.`);
   }
   async function finishQuiz() {
+    if (quizFinishing) return;
+    quizFinishing = true;
     const root = appRoot();
     root.replaceChildren(
       h(
@@ -9685,45 +10053,64 @@ Previous: ${(first.text ?? "").slice(0, 1500)}`,
     if (note) card.append(h("p", { class: "cm-muted" }, note));
     card.append(h("h3", {}, "Pick an avatar style"));
     const row = h("div", { class: "cm-row" });
-    const previews = /* @__PURE__ */ new Map();
-    await Promise.allSettled(
-      AVATAR_STYLES.map(async (style) => {
-        try {
-          previews.set(style.id, await fetchAvatarSvg(style.id, seed));
-        } catch {}
-      })
+    const previewSlot = h("div", { class: "cm-row" });
+    const pickStatus = h(
+      "p",
+      { class: "cm-muted" },
+      "Pick a style, then fetch that one avatar."
     );
+    let selectedStyle = null;
+    let selectedSvg = "";
+    const useBtn = button2(
+      "Use this avatar",
+      async () => {
+        if (!selectedStyle) return;
+        avatar = {
+          style: selectedStyle.id,
+          seed,
+          svg: selectedSvg,
+          license: selectedStyle.license,
+        };
+        quizFinishing = false;
+        await commitQuiz(draftPersona);
+      },
+      "cm-btn cm-btn-primary"
+    );
+    useBtn.disabled = true;
     for (const style of AVATAR_STYLES) {
       const btn = h("button", { class: "cm-avatar-card", type: "button" });
-      const svg = previews.get(style.id);
-      if (svg) {
-        const holder = h("div", {});
-        holder.innerHTML = sanitizeSvg(svg);
-        btn.append(holder);
-      } else {
-        btn.append(
-          h(
-            "div",
-            { class: "cm-avatar-initial" },
-            draftPersona.name.slice(0, 1)
-          )
-        );
-      }
-      btn.append(h("div", {}, style.label));
+      btn.append(
+        h("div", { class: "cm-avatar-initial" }, draftPersona.name.slice(0, 1)),
+        h("div", {}, style.label),
+        h("div", { class: "cm-muted" }, style.license)
+      );
       btn.addEventListener("click", async () => {
-        avatar = { style: style.id, seed, svg: svg ?? "" };
-        if (!avatar.svg) {
-          try {
-            avatar.svg = await fetchAvatarSvg(style.id, seed);
-          } catch {
-            avatar.svg = "";
-          }
+        selectedStyle = style;
+        document
+          .querySelectorAll(".cm-avatar-card-selected")
+          .forEach((el2) => el2.classList.remove("cm-avatar-card-selected"));
+        btn.classList.add("cm-avatar-card-selected");
+        pickStatus.textContent = `Fetching ${style.label}\u2026`;
+        previewSlot.replaceChildren();
+        try {
+          selectedSvg = await fetchAvatarSvg(style.id, seed);
+          const holder = h("div", { class: "cm-avatar-wrap" });
+          const circle = h("div", { class: "cm-avatar-circle" });
+          circle.innerHTML = sanitizeSvg(selectedSvg);
+          holder.append(circle);
+          previewSlot.append(holder);
+          pickStatus.textContent =
+            "This is your avatar. Use it, or pick another style.";
+        } catch {
+          selectedSvg = "";
+          pickStatus.textContent =
+            "DiceBear unreachable right now \u2014 you can still continue with a placeholder tile, or go Back and try again.";
         }
-        await commitQuiz(draftPersona);
+        useBtn.disabled = false;
       });
       row.append(btn);
     }
-    card.append(row);
+    card.append(row, previewSlot, pickStatus, useBtn);
     card.append(
       h(
         "p",
@@ -9731,6 +10118,7 @@ Previous: ${(first.text ?? "").slice(0, 1500)}`,
         "Generated once with the DiceBear HTTP API from a stable seed, then cached locally. License per style is recorded in NOTICE and your export."
       ),
       button2("Back to quiz", () => {
+        quizFinishing = false;
         quizStep = QUIZ_QUESTIONS.length - 1;
         renderPanel();
       })
@@ -9765,10 +10153,17 @@ Previous: ${(first.text ?? "").slice(0, 1500)}`,
     }
     const question = QUIZ_QUESTIONS[quizStep];
     if (!question) {
-      void finishQuiz();
+      section.append(h("p", {}, "Mate is thinking about your answers\u2026"));
       return section;
     }
-    const progress = h("div", { class: "cm-progress" });
+    const progress = h("div", {
+      class: "cm-progress",
+      role: "progressbar",
+      "aria-valuemin": "0",
+      "aria-valuemax": String(QUIZ_QUESTIONS.length),
+      "aria-valuenow": String(Math.min(quizStep + 1, QUIZ_QUESTIONS.length)),
+      "aria-label": "Quiz progress",
+    });
     progress.append(
       h("div", {
         class: "cm-progress-bar",
@@ -9792,8 +10187,7 @@ Previous: ${(first.text ?? "").slice(0, 1500)}`,
           opt.label,
           () => {
             quizDraft[question.id] = opt.value;
-            quizStep++;
-            renderPanel();
+            advanceQuiz();
           },
           `cm-choice${selected ? " cm-choice-selected" : ""}`
         );
@@ -9834,8 +10228,7 @@ Previous: ${(first.text ?? "").slice(0, 1500)}`,
         button2(
           "Next",
           () => {
-            quizStep++;
-            renderPanel();
+            advanceQuiz();
           },
           "cm-btn cm-btn-primary"
         )
@@ -9854,8 +10247,7 @@ Previous: ${(first.text ?? "").slice(0, 1500)}`,
       nav.append(
         button2("Skip medication cues", () => {
           quizDraft[question.id] = ["none"];
-          quizStep++;
-          renderPanel();
+          advanceQuiz();
         })
       );
     }
@@ -9901,7 +10293,7 @@ Previous: ${(first.text ?? "").slice(0, 1500)}`,
     const rect = anchor.getBoundingClientRect();
     try {
       await host.openPopover({
-        id: "mate-pop",
+        id: `mate-pop-${Date.now()}`,
         anchor: {
           x: rect.x,
           y: rect.y,
@@ -9922,7 +10314,26 @@ Previous: ${(first.text ?? "").slice(0, 1500)}`,
   function renderStatus() {
     const root = appRoot();
     root.replaceChildren();
-    if (!settings || !persona || settings.exited) {
+    if (settings && persona && settings.exited) {
+      const card2 = h("div", { class: "cm-status-card" });
+      card2.append(
+        h(
+          "div",
+          {},
+          h("strong", {}, "Chamber Mate"),
+          h(
+            "div",
+            { class: "cm-muted" },
+            "Resting \u2014 open the panel to bring Mate back."
+          )
+        ),
+        button2("Open Mate", () => host.openSurface("plugin:chamber-mate"))
+      );
+      root.append(card2);
+      void host.setHeight(90).catch(() => void 0);
+      return;
+    }
+    if (!settings || !persona) {
       const card2 = h("div", { class: "cm-status-card" });
       card2.append(
         avatarWrap(true),
@@ -9950,7 +10361,7 @@ Previous: ${(first.text ?? "").slice(0, 1500)}`,
     col.append(
       h("strong", {}, persona.name),
       h("div", { class: "cm-muted" }, cueStatusText(currentCue)),
-      h("div", { "data-pending-slot": "" })
+      h("div", { "data-pending-slot": "", "aria-live": "polite" })
     );
     const actions = h("div", { class: "cm-row" });
     actions.append(
@@ -9974,14 +10385,27 @@ Previous: ${(first.text ?? "").slice(0, 1500)}`,
       h("strong", {}, persona?.name ?? "Chamber Mate"),
       button2("Close", () => host.close(), "cm-btn cm-btn-small")
     );
-    card.append(head, h("div", { "data-pending-slot": "" }));
+    card.append(
+      head,
+      h("div", { "data-pending-slot": "", "aria-live": "polite" })
+    );
     root.append(card);
     renderPendingSlots();
+    void host.setHeight(320).catch(() => void 0);
   }
   async function boot() {
-    settings = (await loadJson(KEYS.settings)) ?? null;
+    const rawSettings = await loadJson(KEYS.settings);
+    const validatedSettings = rawSettings
+      ? validateSettings(rawSettings)
+      : null;
+    settings = validatedSettings?.ok ? validatedSettings.settings : null;
     persona = (await loadJson(KEYS.persona)) ?? null;
     avatar = (await loadJson(KEYS.avatar)) ?? null;
+    if (avatar && !avatar.license) {
+      avatar.license =
+        AVATAR_STYLES.find((s) => s.id === avatar.style)?.license ??
+        "DiceBear style terms apply";
+    }
     answers = (await loadJson(KEYS.answers)) ?? {};
     chat = (await loadJson(KEYS.chat)) ?? [];
     jokeUsed = (await loadJson(KEYS.jokeUsed)) ?? [];
@@ -9990,6 +10414,7 @@ Previous: ${(first.text ?? "").slice(0, 1500)}`,
       document.body.dataset.popup = settings.sensory.popupIntensity;
     }
     await refreshServiceState();
+    await executeNewExpansions();
     if (surface === "status") renderStatus();
     else if (surface === "popover") renderPopover();
     else renderPanel();
@@ -10021,11 +10446,24 @@ Previous: ${(first.text ?? "").slice(0, 1500)}`,
   }, 1500);
   host.onServiceEvent((event) => {
     if (event.topic !== "mate:pending") return;
-    void refreshServiceState().then(() => {
+    void refreshServiceState().then(async () => {
+      await executeNewExpansions();
       popExpanded = true;
       schedulePopCollapse();
-      if (surface === "panel") renderPanel();
-      else if (surface === "status") renderStatus();
+      const active2 = document.activeElement;
+      const typing =
+        active2 instanceof HTMLElement &&
+        (active2.tagName === "INPUT" ||
+          active2.tagName === "TEXTAREA" ||
+          active2.tagName === "SELECT" ||
+          active2.isContentEditable);
+      if (surface === "panel") {
+        if (typing) {
+          renderPendingSlots();
+        } else {
+          renderPanel();
+        }
+      } else if (surface === "status") renderStatus();
       else if (surface === "popover") renderPopover();
       renderPendingSlots();
     });
