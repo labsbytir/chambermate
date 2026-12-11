@@ -8,7 +8,10 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const extDir = path.join(root, "extension");
 
 function readJson(rel: string): Record<string, unknown> {
-  return JSON.parse(readFileSync(path.join(root, rel), "utf8")) as Record<string, unknown>;
+  return JSON.parse(readFileSync(path.join(root, rel), "utf8")) as Record<
+    string,
+    unknown
+  >;
 }
 
 describe("extension package", () => {
@@ -25,6 +28,7 @@ describe("extension package", () => {
     assert.equal(panel["entry"], "panel/index.html");
     const status = contributes["statusSection"] as Record<string, unknown>;
     assert.equal(status["entry"], "status/index.html");
+    assert.equal(status["defaultExpanded"], true);
     const service = contributes["service"] as Record<string, unknown>;
     assert.equal(service["entry"], "service/main.js");
     assert.equal(service["runtime"], "host");
@@ -50,9 +54,14 @@ describe("extension package", () => {
     ]) {
       assert.ok(existsSync(path.join(root, rel)), rel);
     }
-    for (const htmlRel of ["extension/panel/index.html", "extension/status/index.html"]) {
+    for (const htmlRel of [
+      "extension/panel/index.html",
+      "extension/status/index.html",
+    ]) {
       const html = readFileSync(path.join(root, htmlRel), "utf8");
-      const scripts = [...html.matchAll(/<script src="([^"]+)"/g)].map((m) => m[1]!);
+      const scripts = [...html.matchAll(/<script src="([^"]+)"/g)].map(
+        (m) => m[1]!
+      );
       assert.ok(scripts.length >= 1, htmlRel);
       for (const src of scripts) {
         const resolved = path.join(path.dirname(path.join(root, htmlRel)), src);
@@ -63,7 +72,13 @@ describe("extension package", () => {
 
   test("panel bundle is a classic script, not an ES module", () => {
     const bundle = readFileSync(path.join(extDir, "panel/main.js"), "utf8");
-    assert.ok(!/^\s*import\s/m.test(bundle), "panel bundle must not use ESM import");
-    assert.ok(!/^\s*export\s/m.test(bundle), "panel bundle must not use ESM export");
+    assert.ok(
+      !/^\s*import\s/m.test(bundle),
+      "panel bundle must not use ESM import"
+    );
+    assert.ok(
+      !/^\s*export\s/m.test(bundle),
+      "panel bundle must not use ESM export"
+    );
   });
 });

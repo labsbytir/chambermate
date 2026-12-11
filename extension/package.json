@@ -24,16 +24,27 @@
       "statusSection": {
         "entry": "status/index.html",
         "title": "Chamber Mate",
-        "height": 150
+        "height": 150,
+        "defaultExpanded": true
       },
       "service": {
         "entry": "service/main.js",
         "runtime": "host",
-        "schedule": [{ "id": "tick", "cron": "*/5 * * * *" }]
+        "schedule": [
+          {
+            "id": "tick",
+            "cron": "*/5 * * * *"
+          }
+        ]
       },
       "instructions": true,
-      "capabilities": ["model"],
-      "origins": ["https://api.dicebear.com", "https://radio.plaza.one"]
+      "capabilities": [
+        "model"
+      ],
+      "origins": [
+        "https://api.dicebear.com",
+        "https://radio.plaza.one"
+      ]
     }
   }
 }
