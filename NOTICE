@@ -1,0 +1,27 @@
+Chamber Mate notices
+
+Code in this repository is MIT licensed unless stated otherwise
+in a file header. Third-party material:
+
+- Jokes: CleanComedy dataset, gorovuha/CleanComedy (GitHub),
+  licensed CC BY 4.0 International.
+  https://github.com/gorovuha/CleanComedy
+  Creator identification, copyright notice, license notice and
+  URI, and indication of modifications are provided here and in
+  the extension About section. The shipped subset is a filtered
+  deterministic sample of the English records; setup and
+  punchline fields are used as distributed.
+
+- Avatar generation: DiceBear HTTP API,
+  https://api.dicebear.com/11.x/<style>/svg
+  Style offers and licenses as listed at
+  https://www.dicebear.com/licenses/ at generation time. The
+  style chosen in the quiz is recorded in the exported data.
+  The `adventurer` style is CC BY 4.0 and requires attribution,
+  provided here: DiceBear adventurer style by the DiceBear
+  contributors, CC BY 4.0.
+
+- Music: Nightwave Plaza stream at https://radio.plaza.one/
+  and https://plaza.one. The plaza frontend code is MIT; music
+  is streamed at runtime only and is not redistributed here.
+  Credit link is shown in the extension panel.
