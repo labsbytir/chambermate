@@ -1,0 +1,39 @@
+{
+  "name": "chamber-mate",
+  "version": "0.1.0",
+  "description": "A friendly human guide for people who identify with autism and ADHD: gentle reminders, remembered intentions, and a zero-guilt daily Recap. All data local.",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/labsbytir/chambermate.git"
+  },
+  "openchamber": {
+    "apiVersion": 1,
+    "engines": {
+      "openchamber": ">=2.8.3"
+    },
+    "id": "chamber-mate",
+    "name": "Chamber Mate",
+    "icon": "icon.svg",
+    "contributes": {
+      "panel": {
+        "entry": "panel/index.html"
+      },
+      "statusSection": {
+        "entry": "status/index.html",
+        "title": "Chamber Mate",
+        "height": 150
+      },
+      "service": {
+        "entry": "service/main.js",
+        "runtime": "host",
+        "schedule": [{ "id": "tick", "cron": "*/5 * * * *" }]
+      },
+      "instructions": true,
+      "capabilities": ["model"],
+      "origins": ["https://api.dicebear.com", "https://radio.plaza.one"]
+    }
+  }
+}
